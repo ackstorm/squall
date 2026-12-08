@@ -96,6 +96,13 @@ const (
 	// deleted and recreated while its run survived. Diagnostic, not a veto.
 	ReasonRunFromAnotherIncarnation = "RunFromAnotherIncarnation"
 
+	// ReasonRunNameCollision accompanies ConditionSchedulable=False: the
+	// dstack run under this Model's name carries the UID of ANOTHER live
+	// Model. Run names are "<namespace>-<name>", so `a/b-c` and `a-b/c`
+	// share one; the run is the other Model's GPU and this one leaves it
+	// alone until renamed (D199).
+	ReasonRunNameCollision = "RunNameCollision"
+
 	// ReasonNoSuccessfulResponses accompanies ConditionHealthy=False: the
 	// replica was taking traffic and delivering nothing.
 	ReasonNoSuccessfulResponses = "NoSuccessfulResponses"
