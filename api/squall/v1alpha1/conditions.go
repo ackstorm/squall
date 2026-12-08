@@ -113,6 +113,12 @@ const (
 	ReasonNoCapacity          = "NoCapacity"
 	ReasonBackendRateLimited  = "BackendRateLimited"
 	ReasonProvisioningFailed  = "ProvisioningFailed"
+
+	// ReasonDuplicateModelName accompanies ConditionSchedulable=False: an
+	// older Model in another namespace has the same name. Requests carry the
+	// bare name, so squall-proxy routes it to the older one and this Model
+	// never wakes until renamed (D199).
+	ReasonDuplicateModelName = "DuplicateModelName"
 )
 
 const (
