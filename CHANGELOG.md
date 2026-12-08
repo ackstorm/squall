@@ -11,6 +11,25 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Added
+
+- **`proxy.networkPolicy`** (off by default): a NetworkPolicy that admits only squall's controller
+  and the peers you list in `proxy.networkPolicy.from` to the proxy, which has no authentication.
+- **`serviceMonitor.scraperServiceAccount`**: binds your Prometheus ServiceAccount to
+  `squall-metrics-reader` for a secured controller metrics endpoint.
+
+### Fixed
+
+- **The controller's ServiceMonitor scrapes over HTTPS when `controller.metricsSecure` is true.** It
+  used `http` and got nothing.
+- **The dstack pod runs with `RuntimeDefault` seccomp, no privilege escalation and no capabilities.**
+  It still runs as root, because its data volume is root-owned.
+- **The controller no longer holds an unused `update` on the replica SSH key Secret.**
+- **A prerelease no longer moves the `:latest` image tags.**
+- **`release-check` requires the version's CHANGELOG section,** so a release without notes fails
+  before images and chart are pushed, not after.
+- **gitleaks and trufflehog are pinned** to v8.30.1 and 3.100.1 in the security scans.
+
 ## [0.1.15] — 2026-11-26
 
 ### Changed

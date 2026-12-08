@@ -48,7 +48,7 @@ SCAN_ROOT="${HOST_PWD:-$REPO_ROOT}"
 
 # --- 1. gitleaks (full history) ---
 hdr "gitleaks (full history)"
-if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:latest \
+if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:v8.30.1 \
      detect --source=/repo --redact --no-banner --config=/repo/.gitleaks.toml; then
   ok "no leaks detected"
 else
@@ -57,7 +57,7 @@ fi
 
 # --- 2. trufflehog (full history, verified live secrets only) ---
 hdr "trufflehog (full history)"
-if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:latest \
+if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:3.100.1 \
      git file:///pwd --only-verified --fail --no-update; then
   ok "no verified live secrets"
 else
