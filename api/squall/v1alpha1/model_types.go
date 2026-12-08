@@ -256,26 +256,32 @@ type ModelSpec struct {
 	// +kubebuilder:validation:Enum=vllm;llama-cpp;ollama
 	Engine ModelEngine `json:"engine"`
 
-	// Image is the pinned image digest for this model (§8, §9). Engine
-	// version is a per-model attribute; there is no "the platform's vLLM
-	// version". Images MUST be userspace-only — GPU drivers come from the
-	// backend (dstack's AMI on AWS/DO, the marketplace host on Vast), so an
-	// image bundling its own driver stack works on one path and fails on
-	// the other.
+	// Image is the engine image for this model: a version tag
+	// (`vllm/vllm-openai:v0.34.0`), a digest (`repo@sha256:...`) or both.
+	// A bare repository is refused: it means `latest`. Engine version is a
+	// per-model attribute; there is no platform-wide vLLM version. Images
+	// MUST be userspace-only — GPU drivers come from the backend (dstack's
+	// AMI on AWS/DO, the marketplace host on Vast), so an image bundling
+	// its own driver stack works on one path and fails on the other.
 	//
-	// PIN THE INDEX DIGEST, NOT THE PER-ARCHITECTURE ONE (D162). A digest
-	// may address either a multi-arch image index or a single leaf
-	// manifest, and this pattern cannot tell them apart. Pin a leaf and
-	// dstack derives that architecture as a hard requirement: an arm64
-	// leaf on Vast.ai matched zero offers, and the failure surfaced as
-	// `failed_to_start_due_to_no_capacity` naming a fleet on another
-	// backend entirely — a message that sends you tuning CPU, memory and
-	// price, none of which can fix it. The same repo's index digest
-	// matched 38 offers. Get the right one with
+	// A tag is resolved by the host at every wake, so a tag that moves
+	// serves a different image on the next wake. Pin a digest when that
+	// matters.
+	//
+	// When you pin a digest, pin the INDEX digest, not the
+	// per-architecture one. A digest may address either a multi-arch image
+	// index or a single leaf manifest, and this pattern cannot tell them
+	// apart. Pin a leaf and dstack derives that architecture as a hard
+	// requirement: an arm64 leaf on Vast.ai matched zero offers, and the
+	// failure surfaced as `failed_to_start_due_to_no_capacity` naming a
+	// fleet on another backend entirely — a message that sends you tuning
+	// CPU, memory and price, none of which can fix it. The same repo's
+	// index digest matched 38 offers. Get the right one with
 	// `docker buildx imagetools inspect <repo>:<tag>` and use its
 	// top-level `Digest:`; `docker pull` on an arm64 machine gives you the
-	// leaf.
-	// +kubebuilder:validation:Pattern=`^.+@sha256:[a-f0-9]{64}$`
+	// leaf. A tag always resolves to the index, so it never hits this
+	// trap.
+	// +kubebuilder:validation:Pattern=`^[^\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}(@sha256:[a-f0-9]{64})?|@sha256:[a-f0-9]{64})$`
 	Image string `json:"image"`
 
 	// Model is WHICH model to serve — the weights, not the engine.

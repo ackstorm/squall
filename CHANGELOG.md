@@ -11,6 +11,13 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Changed
+
+- `Model` `spec.image` accepts a version tag (`vllm/vllm-openai:v0.34.0`)
+  as well as a digest. A bare repository is still refused. Upgrading:
+  apply the new CRD by hand (`kubectl apply --server-side -f` the
+  release's CRD asset); Helm does not upgrade CRDs.
+
 ## [0.1.15] — 2026-11-26
 
 ### Changed

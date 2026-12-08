@@ -529,10 +529,10 @@ against its own proxy path is config, not design (§15).
   Ollama today and by nothing else in the stack. Doctrine intact, exclusion
   clause dropped; the decision is recorded with that reservation.
 - **Per-model engine configuration is first-class** (§5.1): ordered `args`,
-  `env` map, pinned image digest. Engine version is a per-model attribute;
-  there is no "the platform's vLLM version".
+  `env` map, pinned image (version tag or digest). Engine version is a
+  per-model attribute; there is no "the platform's vLLM version".
 - **What a template is, exactly:** the four fields §5.1 carries — `engine`,
-  a pinned `image` digest, an ordered `args` list, an `env` map — rendered by
+  a pinned `image` (version tag or digest), an ordered `args` list, an `env` map — rendered by
   the controller into the dstack service configuration. Weights ride inside
   `args`/`env` in each engine's own vocabulary (`--model` for vLLM, `-hf` for
   llama.cpp, env/pull for Ollama); there is no `weights:` field and no
@@ -577,7 +577,7 @@ against its own proxy path is config, not design (§15).
   breakdown so a slow AWS wall-clock is read as the shape it is, not as a
   provider problem.
 - **Image:** the image is the other half of the cold start. Slim, pinned by
-  digest, mirrored per region (ECR pull-through cache on AWS; on
+  version tag or digest, mirrored per region (ECR pull-through cache on AWS; on
   marketplace hosts, measure and accept). Docker Hub rate limits are a
   production incident waiting to happen; do not depend on it. **Marketplace
   targets default to public images**: `registry_auth` travels to the Vast
