@@ -1058,3 +1058,40 @@ func TestForwardFailure_ClientDisconnectIsNotAReplicaFailure(t *testing.T) {
 		}
 	})
 }
+
+// D199 (3): an attempt made during the hold that never answers must not carry
+// the request past holdTimeout; the caller gets the wait contract on time.
+func TestHandler_HungAttemptDuringHold_AnswersAtTheDeadline(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	t.Cleanup(func() { close(release) })
+	u, _ := url.Parse(upstream.URL)
+
+	c := NewCache()
+	c.Set("qwen", ModelSnapshot{Phase: squallv1alpha1.ModelPhaseWaking, HoldTimeout: 150 * time.Millisecond, Schedulable: true})
+	h := &Handler{
+		Cache:           c,
+		Demand:          noopDemand(t),
+		Activity:        NewActivityTracker(nil),
+		Backend:         staticBackend{u: u},
+		RefreshInterval: 20 * time.Millisecond,
+	}
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(rec, chatRequest("qwen")); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request still held 3s into a 150ms holdTimeout: the hung attempt carried it past the deadline")
+	}
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "model not ready") {
+		t.Fatalf("got %d %q, want the 503 wait contract", rec.Code, rec.Body.String())
+	}
+}

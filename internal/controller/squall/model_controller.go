@@ -1261,5 +1261,6 @@ func replicaStatus(e *dstack.ReplicaEndpoint) *squallv1alpha1.ReplicaEndpoint {
 		SSHPort:     int32(e.SSHPort),
 		User:        e.User,
 		ServicePort: int32(e.ServicePort),
+		InstanceID:  e.InstanceID,
 	}
 }

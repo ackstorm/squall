@@ -11,6 +11,23 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Added
+
+- **`status.replica.instanceID`**: the backend's id for the machine serving the replica.
+
+### Fixed
+
+- **A held request answers at its `holdTimeout` even when a forward attempt hangs.** Attempts made
+  during the hold ran inline in the wait loop with no deadline, so one that never answered carried
+  the request up to `maxRequestDuration` (45m). They are now cut at the hold deadline unless they
+  already have a response. Once the Model is Ready, attempts keep the request's own deadline,
+  because a non-streaming generation sends no headers until it ends.
+- **Waiting requests no longer queue behind a slow demand patch.** A request that finds a patch in
+  flight for its Model goes on without waiting, and each patch times out after 10s.
+- **A new replica on a reused `host:port` gets the direct SSH path.** Host keys were pinned by
+  address, and marketplace hosts reuse addresses across rentals, so the new machine's key was refused
+  until the proxy restarted. The traffic fell back to dstack's proxy. Pins are now per instance.
+
 ## [0.1.15] — 2026-11-26
 
 ### Changed

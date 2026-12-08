@@ -296,3 +296,13 @@ func TestRunInformerCache_SyncsSetAndDelete(t *testing.T) {
 		t.Fatal("RunInformerCache did not return within 5s of ctx cancel")
 	}
 }
+
+func TestReplicaFromStatus_ReadsTheInstanceID(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]interface{}{"status": map[string]interface{}{
+		"replica": map[string]interface{}{"host": "h", "sshPort": int64(2), "user": "root", "servicePort": int64(8000), "instanceID": "31337"},
+	}}}
+	got := replicaFromStatus(u)
+	if got == nil || got.InstanceID != "31337" {
+		t.Fatalf("replicaFromStatus = %+v, want InstanceID 31337", got)
+	}
+}
