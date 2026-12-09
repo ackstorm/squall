@@ -3,8 +3,8 @@
 **Scale-to-zero LLM serving on GPUs that are not in your cluster.**
 
 ![status](https://img.shields.io/badge/status-pre--alpha-orange)
-![release](https://img.shields.io/badge/release-v0.1.15-green)
-![go](https://img.shields.io/badge/go-1.27.3-00ADD8)
+![release](https://img.shields.io/badge/release-v0.2.0-green)
+![go](https://img.shields.io/badge/go-1.27.4-00ADD8)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 Squall gives a Kubernetes cluster access to GPU capacity it does not own. You declare a
@@ -125,7 +125,7 @@ See [Send it a request](#send-it-a-request) for why that decides your `holdTimeo
 The chart deploys squall **and a dstack server** — you do not need to run dstack yourself.
 
 ```bash
-helm install squall oci://ghcr.io/ackstorm/charts/squall --version 0.1.15 \
+helm install squall oci://ghcr.io/ackstorm/charts/squall --version 0.2.0 \
   --namespace squall-system --create-namespace \
   --set-string dstack.adminToken.value="$(openssl rand -hex 16)" \
   --set controller.env.dstackURL="http://dstack.squall-system.svc.cluster.local:3000"
@@ -138,7 +138,7 @@ until you do this, and `kubectl apply` of a Model using one fails with `unknown 
 
 ```bash
 kubectl apply --server-side -f \
-  https://github.com/ackstorm/squall/releases/download/v0.1.15/squall.ackstorm.ai_models.yaml
+  https://github.com/ackstorm/squall/releases/download/v0.2.0/squall.ackstorm.ai_models.yaml
 ```
 
 With no `dstack.backends`, dstack provisions onto your own cluster — no GPU, no bill, useful
@@ -470,12 +470,16 @@ reviewed but has **not** been run end to end — treat its numbers as sourced, n
 examples above are real runs. It is not yet something to put in front of untrusted users, for
 these reasons:
 
-- **`squall-proxy` performs no authentication.** Anyone who can reach it can wake capacity and
-  spend money. Deploy it on a trusted network, or put an authenticating gateway in front.
-  This is the constraint every other limitation assumes.
-- **No admission control once a model is Ready.** The proxy forwards unlimited concurrency
-  into whatever capacity exists. Nothing queues, sheds or prioritises, so under load each
-  caller's share of the replica shrinks rather than any request being refused.
+- **`squall-proxy` authenticates only with a shared token, and only if you set one.** Without
+  `proxy.auth.tokenSecret`, anyone who can reach it can wake capacity and spend money. With it,
+  `/v1/*` needs `Authorization: Bearer <token>`: give LiteLLM that token as the models' `api_key`.
+  It is one token for every caller, with no per-user identity. Inside the cluster,
+  `proxy.networkPolicy.enabled` also admits only squall's controller and the peers you list
+  (your gateway, your Prometheus), where the CNI enforces NetworkPolicy.
+- **No queueing once a model is Ready.** By default the proxy forwards unlimited concurrency
+  into whatever capacity exists, so under load each caller's share of the replica shrinks.
+  `spec.maxConcurrentRequests` caps a Model per proxy replica and answers the rest 429; nothing
+  queues or prioritises.
 - **Marketplace hosts are not data processors.** Internal, non-regulated workloads only.
 - **The unhealthy teardown can flap.** A model broken by configuration rather than by machine
   re-wakes on the next request.
@@ -505,14 +509,14 @@ references its section numbers.
 ## Development
 
 **The only thing your host needs is Docker.** No Go toolchain, no kubebuilder, no
-controller-gen, no kubectl. Squall targets Go 1.27.3, and pinning that on every developer
+controller-gen, no kubectl. Squall targets Go 1.27.4, and pinning that on every developer
 machine is not a thing anyone should have to do — so the whole toolchain lives in a container
 built from [`Dockerfile.devtools`](Dockerfile.devtools).
 
 ```bash
 make help                          # every target, self-documenting
 make doctor                        # preflight: docker, image, caches, tools. No network.
-./scripts/dev.sh go version        # -> go1.27.3
+./scripts/dev.sh go version        # -> go1.27.4
 ./scripts/dev.sh bash              # interactive shell in the devtools container
 ```
 

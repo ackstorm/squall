@@ -86,7 +86,7 @@ asleep), F21 (runs land on fleets; the instance is released by fleet `idle_durat
 the flip), the override refusal (an apply against an ACTIVE run whose submitted
 `idle_duration` differs from the stored one is HTTP 400 "Cannot override active run" —
 D156/D170; every configuration field the fake learns to decode must join that comparison or
-the guard goes quiet; `env` is stored, echoed and compared), F23 (gateway answers immediately: 503 / 404 / 403, and never wakes a service).
+the guard goes quiet; `env` and `run_spec.ssh_key_pub` are stored, echoed and compared), F23 (gateway answers immediately: 503 / 404 / 403, and never wakes a service).
 
 - The list route honours `only_active` (terminal runs excluded) and `limit` (default 100, 422
   outside 0..100), like dstack; `ListRuns(onlyActive, limit)` takes the same two arguments, `ListRunsPage` adds the cursor (`submitted_at` descending, id ascending).

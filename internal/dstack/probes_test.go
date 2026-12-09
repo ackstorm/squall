@@ -2,7 +2,10 @@
 
 package dstack
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func sub(status string, dep int, streaks ...int) jobSubmissionWire {
 	probes := make([]probeWire, 0, len(streaks))
@@ -130,5 +133,21 @@ func TestReplicaPricePerHour_UsesOnlyLiveCurrentDeployment(t *testing.T) {
 				t.Fatalf("replicaPricePerHour = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// The proxy pins SSH host keys per instance (D199 (5)), so the endpoint must
+// carry job_provisioning_data.instance_id from the wire.
+func TestReplicaEndpoint_CarriesTheInstanceID(t *testing.T) {
+	var jobs []jobWire
+	raw := `[{"job_spec":{"service_port":8000},"job_submissions":[{"deployment_num":1,"status":"running",
+		"job_provisioning_data":{"instance_id":"31337","hostname":"1.2.3.4","ssh_port":40097,"username":"root"}}]}]`
+	if err := json.Unmarshal([]byte(raw), &jobs); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	got := replicaEndpoint(jobs, 1)
+	want := &ReplicaEndpoint{Host: "1.2.3.4", SSHPort: 40097, User: "root", ServicePort: 8000, InstanceID: "31337"}
+	if got == nil || *got != *want {
+		t.Fatalf("replicaEndpoint = %+v, want %+v", got, want)
 	}
 }

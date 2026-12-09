@@ -21,7 +21,15 @@ spec:
   endpoints:
   - port: {{ if eq $component "controller" }}metrics{{ else }}http{{ end }}
     path: /metrics
+    {{- if and (eq $component "controller") $.Values.controller.metricsSecure }}
+    scheme: https
+    # controller-runtime serves a self-signed certificate.
+    tlsConfig:
+      insecureSkipVerify: true
+    bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+    {{- else }}
     scheme: http
+    {{- end }}
     interval: {{ $.Values.serviceMonitor.interval }}
     scrapeTimeout: {{ $.Values.serviceMonitor.scrapeTimeout }}
 {{- end }}

@@ -1211,3 +1211,30 @@ func TestClient_EnvRoundTripsAndIsPartOfTheOverrideCheck(t *testing.T) {
 		t.Fatalf("flip that re-sends the env: %v", err)
 	}
 }
+
+// D115 addendum: the replica key rides on run_spec.ssh_key_pub, is echoed on
+// get, and a flip of an active run that drops it is refused, exactly like a
+// changed env. The fake used to drop it, so that regression passed every test.
+func TestClient_SSHKeyRoundTripsAndIsPartOfTheOverrideCheck(t *testing.T) {
+	fake := mock.New()
+	srv := httptest.NewServer(mock.NewHTTPServer(fake, mock.ValidToken))
+	t.Cleanup(srv.Close)
+	c := dstack.NewHTTPClient(srv.URL, "main", mock.ValidToken, nil)
+	ctx := context.Background()
+
+	const key = "ssh-ed25519 AAAAC3Nza squall"
+	run, err := c.Apply(ctx, dstack.ApplyRequest{Name: "qwen", Replicas: 1, SSHKeyPub: key})
+	if err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	got, err := c.Get(ctx, "qwen")
+	if err != nil || got.SSHKeyPub != key {
+		t.Fatalf("Get SSHKeyPub = %q, err %v, want the key echoed", got.SSHKeyPub, err)
+	}
+	if _, err := c.Apply(ctx, dstack.ApplyRequest{Name: "qwen", Replicas: 0, Current: run}); !errors.Is(err, dstack.ErrCannotOverride) {
+		t.Fatalf("flip that drops the key: got %v, want ErrCannotOverride", err)
+	}
+	if _, err := c.Apply(ctx, dstack.ApplyRequest{Name: "qwen", Replicas: 0, Current: run, SSHKeyPub: key}); err != nil {
+		t.Fatalf("flip that re-sends the key: %v", err)
+	}
+}

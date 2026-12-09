@@ -50,8 +50,8 @@ var ErrDeleteActiveRun = errors.New("dstack mock: Cannot delete active runs")
 // first." MEASURED on dstack 0.21.2 (D115 addendum, D156) — the wording is
 // what classifyError keys off, so it is reproduced verbatim.
 //
-// The fake compares only the configuration fields it DECODES, which
-// means idle_duration and env. That is the whole point: this refusal is the reason
+// The fake compares only the spec fields it DECODES, which means
+// idle_duration, env and ssh_key_pub. That is the whole point: this refusal is the reason
 // D156's rule exists ("anything added to configurationWire must be sent BY
 // DIRECTION"), so every field this fake learns to decode must join the
 // comparison below, or the guard goes quiet again.
@@ -103,6 +103,11 @@ type ApplyRequest struct {
 	// Env is the configuration env as submitted. A different env on an
 	// active run is refused like a different idle_duration.
 	Env map[string]string
+
+	// SSHKeyPub is run_spec.ssh_key_pub. A different key on an active run is
+	// refused too: a sleep flip that sent "" was refused on every retry
+	// while the GPU billed (D115 addendum).
+	SSHKeyPub string
 }
 
 // Run is the fake's view of dstack run state, returned by Apply, Get and
@@ -137,6 +142,9 @@ type Run struct {
 	// Env is the stored configuration's env, echoed back on Get and
 	// ListRuns the way dstack echoes run_spec.configuration.
 	Env map[string]string
+
+	// SSHKeyPub is the stored run_spec.ssh_key_pub, echoed back like Env.
+	SSHKeyPub string
 }
 
 // service is the mutable per-name state the mock tracks.
@@ -178,6 +186,9 @@ type service struct {
 
 	// env is the run's stored configuration env.
 	env map[string]string
+
+	// sshKeyPub is the run's stored run_spec.ssh_key_pub.
+	sshKeyPub string
 }
 
 // sameSeconds compares two optional whole-second values the way dstack
@@ -296,6 +307,7 @@ func (s *Server) runFor(name string, svc *service) *Run {
 		SubmittedAt:   svc.submittedAt,
 		IdleDuration:  svc.idleDuration,
 		Env:           svc.env,
+		SSHKeyPub:     svc.sshKeyPub,
 	}
 }
 
@@ -321,7 +333,8 @@ func (s *Server) Apply(req ApplyRequest) (*Run, error) {
 		s.services[req.Name] = svc
 	case req.Current == nil || req.Current.RunID != svc.runID || req.Current.DeploymentNum != svc.deploymentNum:
 		return nil, ErrResourceChanged
-	case svc.replicas > 0 && (!sameSeconds(svc.idleDuration, req.IdleDuration) || !maps.Equal(svc.env, req.Env)):
+	case svc.replicas > 0 && (!sameSeconds(svc.idleDuration, req.IdleDuration) || !maps.Equal(svc.env, req.Env) ||
+		svc.sshKeyPub != req.SSHKeyPub):
 		// MEASURED (D156, legs B and C): flipping an ACTIVE run — one with
 		// live replicas — to 0 is accepted when the spec is otherwise
 		// identical and REFUSED when idle_duration was newly added. Only
@@ -338,6 +351,7 @@ func (s *Server) Apply(req ApplyRequest) (*Run, error) {
 	svc.instanceUp = true // this Apply call itself never releases the machine (F21)
 	svc.idleDuration = req.IdleDuration
 	svc.env = maps.Clone(req.Env)
+	svc.sshKeyPub = req.SSHKeyPub
 	if req.FleetIdleDuration > 0 {
 		svc.fleetIdleDuration = req.FleetIdleDuration
 	}
