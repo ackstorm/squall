@@ -11,6 +11,12 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The test fake of dstack stores, echoes and compares the run's SSH key** like real dstack. It used
+  to drop `ssh_key_pub`, so a sleep flip that forgot the key, which dstack refuses while the GPU
+  keeps billing, passed every fake-backed test.
+
 ## [0.1.15] — 2026-11-26
 
 ### Changed
