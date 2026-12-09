@@ -16,8 +16,8 @@ None known.
 ## Blocked upstream
 
 - [ ] **dstack pod runs as root (D200).** The `dstackai/dstack` image installs its CLI under
-      `/root` (mode 0700), so no other UID can start it. Needs the image to install it elsewhere;
-      the pod already drops every capability and privilege escalation.
+      `/root` (mode 0700), so no other UID can start it. Reported with a tested two-line fix in
+      dstackai/dstack#4604; the pod already drops every capability and privilege escalation.
 - [ ] **Vast.ai and DigitalOcean orphan cleanup** waits on dstackai/dstack#4597 and #4598. When a
       dstack release ships them, bump dstack and fix the chart comment saying they are not covered.
 
