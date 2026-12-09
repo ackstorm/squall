@@ -102,6 +102,16 @@ else
   printf '%s\n' "$MAIL_HITS" | head -20
 fi
 
+# --- 5. govulncheck (vulnerable dependency code the binaries can reach) ---
+hdr "govulncheck"
+if ! command -v govulncheck >/dev/null 2>&1; then
+  fail "govulncheck is not installed (run through make qa-security)"
+elif govulncheck ./...; then
+  ok "no reachable vulnerabilities"
+else
+  fail "govulncheck found reachable vulnerabilities (see output above)"
+fi
+
 # --- Summary ---
 printf '\n%s== Summary ==%s\n' "$BLU" "$RST"
 printf 'Failures: %d\n' "$FAIL"

@@ -11,6 +11,13 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Security
+
+- **Go 1.27.4 and current `golang.org/x/{crypto,net,text}`, gRPC and OpenTelemetry.** `govulncheck`
+  found 21 vulnerabilities the binaries could reach. Among them, `x/crypto` v0.24.0 in the proxy's
+  SSH path to the replica, and an `x/net` HTTP/2 infinite loop on its forward path. `make
+  qa-security` now runs `govulncheck`, so the release gate fails on a reachable one.
+
 ### Added
 
 - **`proxy.networkPolicy`** (off by default): a NetworkPolicy that admits only squall's controller

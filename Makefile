@@ -180,7 +180,7 @@ _qa-lint-fix: golangci-lint
 ##@ Security
 
 .PHONY: qa-security
-qa-security: ## Security umbrella (D36): gitleaks + trufflehog + internal-hostname/ackstorm-email sweep, full repo/history.
+qa-security: ## Security umbrella (D36): gitleaks + trufflehog + internal-hostname/ackstorm-email sweep (full history) + govulncheck.
 	$(call container_target,_qa-security)
 _qa-security:
 	@./scripts/security-scan.sh
