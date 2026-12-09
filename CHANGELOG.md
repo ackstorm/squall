@@ -13,6 +13,10 @@ out explicitly, because that is the class of change worth reading twice.
 
 ### Changed
 
+- **dstack server 0.22.9 -> 0.22.10.** Adds the MassedCompute backend, with orphan cleanup, and a
+  configurable `DSTACK_SERVER_JOB_DISCONNECTED_RETRY_TIMEOUT_SECONDS`. The Kubernetes backend now
+  also reads its jump pod's ReplicaSet, which the chart already grants. Vast.ai and DigitalOcean
+  orphan cleanup is still not covered (dstackai/dstack#4597, #4598).
 - `Model` `spec.image` accepts a version tag (`vllm/vllm-openai:v0.34.0`)
   as well as a digest. A bare repository is still refused. Upgrading:
   apply the new CRD by hand (`kubectl apply --server-side -f` the
