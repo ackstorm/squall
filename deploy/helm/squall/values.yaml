@@ -254,7 +254,7 @@ dstack:
   # the e2e uses: no GPU, no bill. Set this to run on real hardware.
   #
   # The list is passed through to dstack's server/config.yml VERBATIM — it
-  # is dstack's own schema, not a squall one, so anything dstack 0.22.9
+  # is dstack's own schema, not a squall one, so anything dstack 0.22.10
   # accepts works here and nothing needs a chart change.
   #
   # Use ${VAR} placeholders and credentialsSecretName above rather than
