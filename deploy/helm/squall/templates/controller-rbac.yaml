@@ -162,6 +162,23 @@ rules:
   - "/metrics"
   verbs:
   - get
+{{- with .Values.serviceMonitor.scraperServiceAccount }}
+{{- if .name }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: squall-metrics-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: squall-metrics-reader
+subjects:
+- kind: ServiceAccount
+  name: {{ .name }}
+  namespace: {{ required "serviceMonitor.scraperServiceAccount.namespace is required with its name" .namespace }}
+{{- end }}
+{{- end }}
 {{- end }}
 ---
 # The following three roles are not used by squall itself — they help
@@ -262,7 +279,7 @@ rules:
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames: ["squall-replica-ssh-key"]
-    verbs: ["get", "update"]
+    verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
