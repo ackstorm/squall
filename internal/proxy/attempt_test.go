@@ -191,6 +191,8 @@ func TestAttemptForward_NoTokenConfigured_SendsNoAuthorizationHeader(t *testing.
 
 	h := &Handler{Backend: stubBackend{target: target}, Cache: NewCache()}
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
+	// The caller's own token (squall-proxy's auth) must not leak upstream either.
+	req.Header.Set("Authorization", "Bearer caller-token")
 
 	resp, res, _ := h.attemptForward(context.Background(), req, "qwen", nil, squallv1alpha1.ModelPhaseReady)
 	if res != attemptCommit {

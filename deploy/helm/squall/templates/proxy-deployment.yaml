@@ -54,6 +54,16 @@ spec:
           # with (controller.env.dstackToken) — one token, one dstack
           # project, reused rather than a second copy of the same secret.
 {{- include "squall.dstackTokenEnv" . | nindent 10 }}
+          {{- with .Values.proxy.auth.tokenSecret }}
+          {{- if .name }}
+          # Callers (LiteLLM) must send `Authorization: Bearer <token>`.
+          - name: SQUALL_PROXY_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: {{ .name | quote }}
+                key: {{ required "proxy.auth.tokenSecret.key is required with its name" .key | quote }}
+          {{- end }}
+          {{- end }}
           - name: SQUALL_BACKEND_URL_TEMPLATE
             value: {{ .Values.proxy.env.backendURLTemplate | quote }}
           - name: SQUALL_PROXY_ADDR

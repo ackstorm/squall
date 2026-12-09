@@ -249,14 +249,11 @@ func (h *Handler) attemptForward(ctx context.Context, r *http.Request, model str
 	// the proxy (RFC 7230 §6.1) — forwarding Connection/TE/Upgrade verbatim
 	// breaks upstream connection reuse and can confuse an intermediary.
 	stripHopByHop(out.Header)
-	if direct {
-		// The engine runs on a marketplace host: it sees neither squall's
-		// dstack token nor the caller's credentials.
-		out.Header.Del("Authorization")
-	} else if h.DstackToken != "" {
-		// Overwrite, don't Add: whatever the client sent here (if anything)
-		// authenticates the client to squall-proxy/LiteLLM, not squall-proxy
-		// to dstack. dstack must see squall's own token, never the caller's.
+	// The caller's Authorization authenticates it to squall-proxy/LiteLLM
+	// and never travels further. The engine on a marketplace host sees no
+	// token at all; dstack sees squall's own.
+	out.Header.Del("Authorization")
+	if !direct && h.DstackToken != "" {
 		out.Header.Set("Authorization", "Bearer "+h.DstackToken)
 	}
 	if body != nil {

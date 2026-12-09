@@ -337,3 +337,28 @@ func TestReplicaFromStatus_ReadsTheInstanceID(t *testing.T) {
 		t.Fatalf("replicaFromStatus = %+v, want InstanceID 31337", got)
 	}
 }
+
+func TestRunInformerCache_ReadsMaxConcurrentRequests(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]interface{}{
+		"apiVersion": "squall.ackstorm.ai/v1alpha1", "kind": "Model",
+		"metadata": map[string]interface{}{"name": "qwen", "namespace": "default"},
+		"spec":     map[string]interface{}{"maxConcurrentRequests": int64(4)},
+	}}
+	scheme := runtime.NewScheme()
+	client := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(scheme,
+		map[schema.GroupVersionResource]string{ModelGVR: "ModelList"}, u)
+	c := NewCache()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go func() { _ = RunInformerCache(ctx, client, "", c) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !c.Synced() {
+		if time.Now().After(deadline) {
+			t.Fatal("informer did not sync within 5s")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if snap, ok := c.Get("qwen"); !ok || snap.MaxConcurrentRequests != 4 {
+		t.Fatalf("snapshot = %+v, %v; want MaxConcurrentRequests 4", snap, ok)
+	}
+}

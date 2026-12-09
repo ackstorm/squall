@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
 	"log/slog"
@@ -169,7 +170,14 @@ func main() {
 		Metrics:            proxyMetrics,
 	}
 
-	mux := newMux(cache, activity, handler, promhttp.HandlerFor(metricsRegistry, promhttp.HandlerOpts{}))
+	// The caller credential: LiteLLM (or any client) sends it as a Bearer
+	// token. Unset keeps the proxy open, as before, and says so.
+	callerToken := os.Getenv("SQUALL_PROXY_TOKEN")
+	if callerToken == "" {
+		slog.Warn("SQUALL_PROXY_TOKEN is not set: anyone who reaches the proxy can wake a GPU")
+	}
+
+	mux := newMux(cache, activity, handler, promhttp.HandlerFor(metricsRegistry, promhttp.HandlerOpts{}), callerToken)
 
 	addr := os.Getenv("SQUALL_PROXY_ADDR")
 	if addr == "" {
@@ -212,8 +220,12 @@ func serve(ctx context.Context, srv *http.Server, drain time.Duration) error {
 // parameter is simply accepted and ignored. A client that POSTs it (or adds
 // filters) gets the model list, not a 400 from the forwarding path's
 // "missing model" check.
+//
+// With a token, /v1/models and the forwarding path need `Authorization:
+// Bearer <token>`. /healthz, /metrics and the activity endpoint stay open:
+// they are read-only, and probes and the controller call them.
 func newMux(
-	cache *proxy.ModelCache, activity *proxy.ActivityTracker, handler, metricsHandler http.Handler,
+	cache *proxy.ModelCache, activity *proxy.ActivityTracker, handler, metricsHandler http.Handler, token string,
 ) *http.ServeMux {
 	mux := http.NewServeMux()
 	// D111: /healthz is also the Deployment's readinessProbe, and it used
@@ -230,13 +242,32 @@ func newMux(
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	models := proxy.ModelsHandler(cache)
-	mux.HandleFunc("GET /v1/models", models)
-	mux.HandleFunc("POST /v1/models", models)
+	models := requireToken(token, proxy.ModelsHandler(cache))
+	mux.Handle("GET /v1/models", models)
+	mux.Handle("POST /v1/models", models)
 	mux.HandleFunc("GET "+squallv1alpha1.ActivityPath, activity.ServeHTTP)
 	mux.Handle("GET /metrics", metricsHandler)
-	mux.Handle("/", handler)
+	mux.Handle("/", requireToken(token, handler))
 	return mux
+}
+
+// requireToken answers 401 unless the request carries `Authorization: Bearer
+// <token>`. An empty token disables the check.
+func requireToken(token string, next http.Handler) http.Handler {
+	if token == "" {
+		return next
+	}
+	want := []byte("Bearer " + token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"message":"missing or invalid bearer token","type":"authentication_error"}}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // restConfig prefers in-cluster config (production) and falls back to

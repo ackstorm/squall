@@ -202,8 +202,19 @@ proxy:
     # also changing the container's hardcoded containerPort 8080 breaks the
     # Service, which targets the "http" port by name, not this value.
     addr: ""
-  # The proxy has no authentication, so any pod that reaches it can wake a
-  # paid GPU. Enabled, only squall's controller and the NetworkPolicyPeers in
+  # Caller authentication. With a Secret named here, /v1/* answers 401 unless
+  # the request carries `Authorization: Bearer <token>`; configure the same
+  # token as the api_key of squall's models in LiteLLM. The Secret is not
+  # templated: create it yourself (kubectl, SecretGenerator, External
+  # Secrets). Empty keeps the proxy open to anyone who reaches it.
+  #   kubectl create secret generic squall-proxy-token \
+  #     -n squall-system --from-literal=token=$(openssl rand -hex 32)
+  auth:
+    tokenSecret:
+      name: ""
+      key: token
+  # Any pod that reaches the proxy can call it. Enabled, only squall's
+  # controller and the NetworkPolicyPeers in
   # `from` reach it: add your gateway (LiteLLM) and, with serviceMonitor, your
   # Prometheus. Needs a CNI that enforces NetworkPolicy.
   #   from:

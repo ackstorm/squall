@@ -470,14 +470,16 @@ reviewed but has **not** been run end to end — treat its numbers as sourced, n
 examples above are real runs. It is not yet something to put in front of untrusted users, for
 these reasons:
 
-- **`squall-proxy` performs no authentication.** Anyone who can reach it can wake capacity and
-  spend money. Deploy it on a trusted network, or put an authenticating gateway in front.
-  Inside the cluster, `proxy.networkPolicy.enabled` admits only squall's controller and the
-  peers you list (your gateway, your Prometheus), where the CNI enforces NetworkPolicy.
-  This is the constraint every other limitation assumes.
-- **No admission control once a model is Ready.** The proxy forwards unlimited concurrency
-  into whatever capacity exists. Nothing queues, sheds or prioritises, so under load each
-  caller's share of the replica shrinks rather than any request being refused.
+- **`squall-proxy` authenticates only with a shared token, and only if you set one.** Without
+  `proxy.auth.tokenSecret`, anyone who can reach it can wake capacity and spend money. With it,
+  `/v1/*` needs `Authorization: Bearer <token>`: give LiteLLM that token as the models' `api_key`.
+  It is one token for every caller, with no per-user identity. Inside the cluster,
+  `proxy.networkPolicy.enabled` also admits only squall's controller and the peers you list
+  (your gateway, your Prometheus), where the CNI enforces NetworkPolicy.
+- **No queueing once a model is Ready.** By default the proxy forwards unlimited concurrency
+  into whatever capacity exists, so under load each caller's share of the replica shrinks.
+  `spec.maxConcurrentRequests` caps a Model per proxy replica and answers the rest 429; nothing
+  queues or prioritises.
 - **Marketplace hosts are not data processors.** Internal, non-regulated workloads only.
 - **The unhealthy teardown can flap.** A model broken by configuration rather than by machine
   re-wakes on the next request.
