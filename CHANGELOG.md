@@ -11,12 +11,43 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Security
+
+- **Go 1.27.4 and current `golang.org/x/{crypto,net,text}`, gRPC and OpenTelemetry.** `govulncheck`
+  found 21 vulnerabilities the binaries could reach. Among them, `x/crypto` v0.24.0 in the proxy's
+  SSH path to the replica, and an `x/net` HTTP/2 infinite loop on its forward path. `make
+  qa-security` now runs `govulncheck`, so the release gate fails on a reachable one.
+
 ### Added
 
+- **`proxy.networkPolicy`** (off by default): a NetworkPolicy that admits only squall's controller
+  and the peers you list in `proxy.networkPolicy.from` to the proxy, which has no authentication.
+- **`serviceMonitor.scraperServiceAccount`**: binds your Prometheus ServiceAccount to
+  `squall-metrics-reader` for a secured controller metrics endpoint.
 - **`status.replica.instanceID`**: the backend's id for the machine serving the replica.
 
 ### Fixed
 
+- **A Model no longer touches another Model's GPU when their run names collide.** Run names are
+  `<namespace>-<name>`, so `ml/prod-qwen3` and `ml-prod/qwen3` share one dstack run. The second
+  Model used to adopt the first one's run, could put it to sleep mid-generation, and deleting it
+  stopped the other Model's GPU. Now a run stamped with another live Model's UID is left alone:
+  the second Model reports `Schedulable=False` with reason `RunNameCollision` until renamed, and
+  its deletion leaves the run running.
+- **Two Models with the same name in different namespaces no longer share one route.** Requests
+  carry the bare name, so `team-a/qwen` and `team-b/qwen` used to go to whichever was written
+  last, merge their activity (one Model's failures could tear down the other's GPU) and 404 after
+  either was deleted. Now the older Model owns the name; the newer one never wakes and reports
+  `Schedulable=False` with reason `DuplicateModelName` until renamed.
+- **The controller's ServiceMonitor scrapes over HTTPS when `controller.metricsSecure` is true.** It
+  used `http` and got nothing.
+- **The dstack pod runs with `RuntimeDefault` seccomp, no privilege escalation and no capabilities.**
+  It still runs as root, because its data volume is root-owned.
+- **The controller no longer holds an unused `update` on the replica SSH key Secret.**
+- **A prerelease no longer moves the `:latest` image tags.**
+- **`release-check` requires the version's CHANGELOG section,** so a release without notes fails
+  before images and chart are pushed, not after.
+- **gitleaks and trufflehog are pinned** to v8.30.1 and 3.100.1 in the security scans.
 - **A held request answers at its `holdTimeout` even when a forward attempt hangs.** Attempts made
   during the hold ran inline in the wait loop with no deadline, so one that never answered carried
   the request up to `maxRequestDuration` (45m). They are now cut at the hold deadline unless they

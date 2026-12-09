@@ -180,7 +180,7 @@ _qa-lint-fix: golangci-lint
 ##@ Security
 
 .PHONY: qa-security
-qa-security: ## Security umbrella (D36): gitleaks + trufflehog + internal-hostname/ackstorm-email sweep, full repo/history.
+qa-security: ## Security umbrella (D36): gitleaks + trufflehog + internal-hostname/ackstorm-email sweep (full history) + govulncheck.
 	$(call container_target,_qa-security)
 _qa-security:
 	@./scripts/security-scan.sh
@@ -193,6 +193,7 @@ test-unit: ## Phase 1 — pure-logic tests, no envtest, no cluster.
 _test-unit: fmt vet
 	./test/helm_proxy_jump_test.sh
 	./test/helm_metrics_test.sh
+	./test/helm_hardening_test.sh
 	$(call go_or_skip,go test ./... -short -count=1 -coverprofile cover-unit.out)
 
 .PHONY: test-envtest
@@ -354,7 +355,7 @@ define registry_login
 endef
 
 .PHONY: release-check
-release-check: ## Fail unless VERSION, Chart.yaml version and Chart.yaml appVersion all agree.
+release-check: ## Fail unless VERSION, Chart.yaml version and appVersion agree and CHANGELOG.md has the release.
 	@chart="$$(sed -n 's/^version: *//p' deploy/helm/squall/Chart.yaml | tr -d '\"' | head -1)"; \
 	 app="$$(sed -n 's/^appVersion: *//p' deploy/helm/squall/Chart.yaml | tr -d '\"' | head -1)"; \
 	 if [ "$$chart" != "$(VERSION)" ] || [ "$$app" != "$(VERSION)" ]; then \
@@ -362,7 +363,14 @@ release-check: ## Fail unless VERSION, Chart.yaml version and Chart.yaml appVers
 	   echo "All three must agree — the chart defaults its image tag to appVersion, so a skew installs the wrong binary."; \
 	   exit 1; \
 	 fi; \
-	 echo "release-check: VERSION, chart.version and chart.appVersion all say $(VERSION)."
+	 if ! grep -qF '## [$(VERSION)]' CHANGELOG.md; then \
+	   echo "release-check: CHANGELOG.md has no '## [$(VERSION)]' section — a release with no notes is not a release."; \
+	   exit 1; \
+	 fi; \
+	 echo "release-check: VERSION, chart.version and chart.appVersion all say $(VERSION), and CHANGELOG.md has it."
+
+# A prerelease (a VERSION with a '-') must not move :latest.
+latest_tag = $(if $(findstring -,$(VERSION)),,-t $(1):latest)
 
 .PHONY: release-images
 release-images: ## Build and push the squall-controller and squall-proxy images to the release registry.
@@ -372,10 +380,10 @@ _release-images: release-check
 	$(CONTAINER_TOOL) buildx inspect $(BUILDX_BUILDER) >/dev/null 2>&1 \
 	  || $(CONTAINER_TOOL) buildx create --name $(BUILDX_BUILDER) --driver docker-container
 	$(CONTAINER_TOOL) buildx build --builder $(BUILDX_BUILDER) --platform $(PLATFORMS) --push \
-	  -t $(CONTROLLER_IMAGE):$(VERSION) -t $(CONTROLLER_IMAGE):latest \
+	  -t $(CONTROLLER_IMAGE):$(VERSION) $(call latest_tag,$(CONTROLLER_IMAGE)) \
 	  --build-arg CMD=controller --build-arg VERSION=$(VERSION) .
 	$(CONTAINER_TOOL) buildx build --builder $(BUILDX_BUILDER) --platform $(PLATFORMS) --push \
-	  -t $(PROXY_IMAGE):$(VERSION) -t $(PROXY_IMAGE):latest \
+	  -t $(PROXY_IMAGE):$(VERSION) $(call latest_tag,$(PROXY_IMAGE)) \
 	  --build-arg CMD=proxy --build-arg VERSION=$(VERSION) .
 
 .PHONY: release-chart

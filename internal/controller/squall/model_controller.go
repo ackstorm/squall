@@ -201,6 +201,14 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("observe dstack state for %q: %w", model.Name, err)
 	}
+	// Before any status is copied from the run or any Apply is decided.
+	owner, err := r.collidingOwner(ctx, observed.Run, &model)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if owner != nil {
+		return r.refuseCollidingRun(ctx, &model, original, runName, *owner, logger)
+	}
 
 	// LIVE-2: reconcile status.runID/deploymentNum/serviceURL from whatever
 	// THIS pass observed, not only from a run this pass happened to Apply.
@@ -244,7 +252,22 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 	newPhase, action := Decide(observed, model.Status, model.Spec, demand, now)
 
-	if action.Apply && action.Replicas > 0 {
+	namesake, err := r.olderNamesake(ctx, &model)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	switch {
+	case namesake != nil:
+		markDuplicateName(&model, *namesake)
+		if action.Apply && action.Replicas > 0 {
+			// The proxy routes this name to the older Model; a wake here
+			// (minReplicas, or demand from an older proxy) bills a GPU
+			// nothing can reach. Sleep still goes through.
+			logger.Error(nil, "refusing to wake: an older Model has the same name", "owner", namesake.String())
+			action.Apply = false
+			newPhase = model.Status.Phase
+		}
+	case action.Apply && action.Replicas > 0:
 		r.checkSchedulable(ctx, &model, &action, &newPhase, logger)
 	}
 

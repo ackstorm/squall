@@ -3,6 +3,8 @@
 package v1alpha1
 
 import (
+	"time"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -808,4 +810,15 @@ type ModelList struct {
 
 func init() {
 	SchemeBuilder.Register(&Model{}, &ModelList{})
+}
+
+// ModelPrecedes reports whether Model a owns a name it shares with Model b in
+// another namespace. Requests carry the bare name only, so one of the two must
+// win: the older, ties broken by namespace. squall-proxy routes the name to the
+// winner and the controller marks the other unschedulable; both must use this.
+func ModelPrecedes(aCreated time.Time, aNamespace string, bCreated time.Time, bNamespace string) bool {
+	if !aCreated.Equal(bCreated) {
+		return aCreated.Before(bCreated)
+	}
+	return aNamespace < bNamespace
 }
