@@ -355,7 +355,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// and a 404's meaning (still waking vs. actually dead) depends
 			// on which phase is current right now.
 			freshSnap, _ := h.Cache.Get(model)
-			if resp, res, _ := h.attemptForward(r.Context(), r, model, body, freshSnap.Phase); res == attemptCommit {
+			if resp, res, _ := h.attemptBefore(r.Context(), deadline, r, model, body, freshSnap.Phase); res == attemptCommit {
 				committed = resp
 				stopHold()
 			}
@@ -539,6 +539,44 @@ func (h *Handler) retryForward(ctx context.Context, r *http.Request, model strin
 		}
 		last = err
 	}
+}
+
+// attemptBefore is attemptForward cut off at deadline unless it commits
+// first (D199 (3)): the hold's attempts run inline in Await's loop, so one
+// hung attempt would carry the request past the hold deadline, up to
+// maxRequestDuration. A committed response keeps its context until its body
+// is closed, because that context carries the stream. Only the hold uses it:
+// once the phase is Ready, a non-streaming generation legitimately sends no
+// headers until it ends.
+func (h *Handler) attemptBefore(ctx context.Context, deadline time.Time, r *http.Request, model string, body []byte, phase squallv1alpha1.ModelPhase) (*http.Response, attemptResult, error) {
+	attemptCtx, cancel := context.WithCancel(ctx)
+	expire := time.AfterFunc(time.Until(deadline), cancel)
+	resp, res, err := h.attemptForward(attemptCtx, r, model, body, phase)
+	if !expire.Stop() {
+		if res == attemptCommit {
+			_ = resp.Body.Close()
+		}
+		cancel()
+		return nil, attemptRetry, errors.Join(errors.New("hold deadline reached during the attempt"), err)
+	}
+	if res != attemptCommit {
+		cancel()
+		return resp, res, err
+	}
+	resp.Body = cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+	return resp, res, err
+}
+
+// cancelOnClose releases a committed attempt's context with its body.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
 }
 
 // commit streams a committed upstream response to the client and records

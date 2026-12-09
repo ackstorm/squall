@@ -84,7 +84,10 @@ type SSHBackend struct {
 	// since Go mutexes are not reentrant.
 	hostMu sync.Mutex
 
-	// hostKeys is trust-on-first-use pinning, keyed by host:port. dstack
+	// hostKeys is trust-on-first-use pinning, keyed by host:port and the
+	// replica's instance id: marketplace hosts reuse host:port across
+	// rentals, so a new instance on the same address gets its own first use
+	// instead of a refusal that lasts until the proxy restarts. dstack
 	// publishes no host key for a replica, so there is nothing to verify
 	// against on the FIRST connection — but every later one is checked
 	// against what was seen then, which closes the window where a swapped
@@ -400,7 +403,7 @@ func (b *SSHBackend) dial(e ReplicaEndpoint, signer ssh.Signer) (*tunnel, error)
 	cfg := &ssh.ClientConfig{
 		User:            e.User,
 		Auth:            []ssh.AuthMethod{ssh.PublicKeys(signer)},
-		HostKeyCallback: b.pinHostKey(addr),
+		HostKeyCallback: b.pinHostKey(addr + "|" + e.InstanceID),
 		Timeout:         timeout,
 	}
 	client, err := ssh.Dial("tcp", addr, cfg)
@@ -431,8 +434,8 @@ func (b *SSHBackend) dial(e ReplicaEndpoint, signer ssh.Signer) (*tunnel, error)
 	return t, nil
 }
 
-// pinHostKey implements trust-on-first-use for one address.
-func (b *SSHBackend) pinHostKey(addr string) ssh.HostKeyCallback {
+// pinHostKey implements trust-on-first-use for one address and instance.
+func (b *SSHBackend) pinHostKey(pin string) ssh.HostKeyCallback {
 	return func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		fingerprint := ssh.FingerprintSHA256(key)
 		b.hostMu.Lock()
@@ -440,13 +443,13 @@ func (b *SSHBackend) pinHostKey(addr string) ssh.HostKeyCallback {
 		if b.hostKeys == nil {
 			b.hostKeys = map[string]string{}
 		}
-		seen, ok := b.hostKeys[addr]
+		seen, ok := b.hostKeys[pin]
 		if !ok {
-			b.hostKeys[addr] = fingerprint
+			b.hostKeys[pin] = fingerprint
 			return nil
 		}
 		if seen != fingerprint {
-			return fmt.Errorf("host key for %s changed (pinned %s, offered %s): refusing to forward", addr, seen, fingerprint)
+			return fmt.Errorf("host key for %s changed (pinned %s, offered %s): refusing to forward", pin, seen, fingerprint)
 		}
 		return nil
 	}

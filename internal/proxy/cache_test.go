@@ -327,3 +327,13 @@ func TestCache_SameNameInTwoNamespaces_OldestAnswers(t *testing.T) {
 		t.Fatalf("after the older Model is deleted, Get() = %+v, %v, want team-b", snap, ok)
 	}
 }
+
+func TestReplicaFromStatus_ReadsTheInstanceID(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]interface{}{"status": map[string]interface{}{
+		"replica": map[string]interface{}{"host": "h", "sshPort": int64(2), "user": "root", "servicePort": int64(8000), "instanceID": "31337"},
+	}}}
+	got := replicaFromStatus(u)
+	if got == nil || got.InstanceID != "31337" {
+		t.Fatalf("replicaFromStatus = %+v, want InstanceID 31337", got)
+	}
+}

@@ -24,6 +24,7 @@ out explicitly, because that is the class of change worth reading twice.
   and the peers you list in `proxy.networkPolicy.from` to the proxy, which has no authentication.
 - **`serviceMonitor.scraperServiceAccount`**: binds your Prometheus ServiceAccount to
   `squall-metrics-reader` for a secured controller metrics endpoint.
+- **`status.replica.instanceID`**: the backend's id for the machine serving the replica.
 
 ### Fixed
 
@@ -47,6 +48,16 @@ out explicitly, because that is the class of change worth reading twice.
 - **`release-check` requires the version's CHANGELOG section,** so a release without notes fails
   before images and chart are pushed, not after.
 - **gitleaks and trufflehog are pinned** to v8.30.1 and 3.100.1 in the security scans.
+- **A held request answers at its `holdTimeout` even when a forward attempt hangs.** Attempts made
+  during the hold ran inline in the wait loop with no deadline, so one that never answered carried
+  the request up to `maxRequestDuration` (45m). They are now cut at the hold deadline unless they
+  already have a response. Once the Model is Ready, attempts keep the request's own deadline,
+  because a non-streaming generation sends no headers until it ends.
+- **Waiting requests no longer queue behind a slow demand patch.** A request that finds a patch in
+  flight for its Model goes on without waiting, and each patch times out after 10s.
+- **A new replica on a reused `host:port` gets the direct SSH path.** Host keys were pinned by
+  address, and marketplace hosts reuse addresses across rentals, so the new machine's key was refused
+  until the proxy restarted. The traffic fell back to dstack's proxy. Pins are now per instance.
 
 ## [0.1.15] — 2026-11-26
 

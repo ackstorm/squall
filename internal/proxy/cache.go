@@ -336,6 +336,7 @@ type ReplicaEndpoint struct {
 	SSHPort     int
 	User        string
 	ServicePort int
+	InstanceID  string // optional; keys the SSH host-key pin
 }
 
 // replicaFromStatus reads status.replica, and returns nil unless EVERY field
@@ -351,6 +352,7 @@ func replicaFromStatus(u *unstructured.Unstructured) *ReplicaEndpoint {
 	user, _, _ := unstructured.NestedString(m, "user")
 	sshPort, _, _ := unstructured.NestedInt64(m, "sshPort")
 	servicePort, _, _ := unstructured.NestedInt64(m, "servicePort")
+	instanceID, _, _ := unstructured.NestedString(m, "instanceID")
 	if host == "" || user == "" || sshPort <= 0 || servicePort <= 0 {
 		return nil
 	}
@@ -359,5 +361,6 @@ func replicaFromStatus(u *unstructured.Unstructured) *ReplicaEndpoint {
 		SSHPort:     int(sshPort),
 		User:        user,
 		ServicePort: int(servicePort),
+		InstanceID:  instanceID,
 	}
 }
