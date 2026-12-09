@@ -30,6 +30,12 @@ serviceMonitor:
   labels: {}
   interval: 30s
   scrapeTimeout: 10s
+  # With controller.metricsSecure, the controller's endpoint is HTTPS and
+  # answers only a ServiceAccount allowed `get /metrics`. Name the scraper's
+  # ServiceAccount to bind it to squall-metrics-reader.
+  scraperServiceAccount:
+    name: ""
+    namespace: ""
 
 # Alert rules for the guardrails the controller deliberately does NOT enforce.
 # spec.maxLifetime is ALERT-ONLY (spec §5.2), so with this disabled nothing
@@ -196,6 +202,17 @@ proxy:
     # also changing the container's hardcoded containerPort 8080 breaks the
     # Service, which targets the "http" port by name, not this value.
     addr: ""
+  # The proxy has no authentication, so any pod that reaches it can wake a
+  # paid GPU. Enabled, only squall's controller and the NetworkPolicyPeers in
+  # `from` reach it: add your gateway (LiteLLM) and, with serviceMonitor, your
+  # Prometheus. Needs a CNI that enforces NetworkPolicy.
+  #   from:
+  #     - namespaceSelector:
+  #         matchLabels:
+  #           kubernetes.io/metadata.name: litellm
+  networkPolicy:
+    enabled: false
+    from: []
 
 # A real dstack server, running the Kubernetes backend pointed at the very
 # cluster it runs in. Every default below is a MEASURED fact from

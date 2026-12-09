@@ -472,6 +472,8 @@ these reasons:
 
 - **`squall-proxy` performs no authentication.** Anyone who can reach it can wake capacity and
   spend money. Deploy it on a trusted network, or put an authenticating gateway in front.
+  Inside the cluster, `proxy.networkPolicy.enabled` admits only squall's controller and the
+  peers you list (your gateway, your Prometheus), where the CNI enforces NetworkPolicy.
   This is the constraint every other limitation assumes.
 - **No admission control once a model is Ready.** The proxy forwards unlimited concurrency
   into whatever capacity exists. Nothing queues, sheds or prioritises, so under load each

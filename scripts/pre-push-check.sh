@@ -117,7 +117,7 @@ filter_allowed() {
 
 # --- 1. gitleaks ---
 hdr "1. gitleaks ($SCAN_LABEL)"
-if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:latest \
+if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:v8.30.1 \
      detect --source=/repo --redact --no-banner \
      --config=/repo/.gitleaks.toml $GITLEAKS_LOG_OPTS; then
   ok "no leaks detected"
@@ -127,7 +127,7 @@ fi
 
 # --- 2. trufflehog ---
 hdr "2. trufflehog ($SCAN_LABEL)"
-if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:latest \
+if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:3.100.1 \
      git file:///pwd --only-verified --fail --no-update $TRUFFLEHOG_SINCE; then
   ok "no verified live secrets"
 else

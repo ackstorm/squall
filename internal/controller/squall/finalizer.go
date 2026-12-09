@@ -11,6 +11,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	squallv1alpha1 "github.com/ackstorm/squall/api/squall/v1alpha1"
 	"github.com/ackstorm/squall/internal/dstack"
@@ -63,6 +64,18 @@ func (r *ModelReconciler) reconcileDelete(ctx context.Context, model *squallv1al
 	}
 
 	run, err := r.DstackClient.Get(ctx, runName)
+	if err == nil {
+		// D199: a run another live Model stamped is that Model's GPU.
+		owner, oerr := r.collidingOwner(ctx, run, model)
+		if oerr != nil {
+			return ctrl.Result{}, oerr
+		}
+		if owner != nil {
+			log.FromContext(ctx).Info("deleting a Model whose run name belongs to another live Model; leaving the run alone",
+				"runName", runName, "owner", owner.String())
+			return r.removeFinalizer(ctx, model)
+		}
+	}
 	switch {
 	case errors.Is(err, dstack.ErrNotFound):
 		run = nil
@@ -122,6 +135,11 @@ func (r *ModelReconciler) reconcileDelete(ctx context.Context, model *squallv1al
 		return ctrl.Result{}, fmt.Errorf("delete dstack run for %q: %w", model.Name, err)
 	}
 
+	return r.removeFinalizer(ctx, model)
+}
+
+// removeFinalizer releases the Model and forgets its per-Model metrics.
+func (r *ModelReconciler) removeFinalizer(ctx context.Context, model *squallv1alpha1.Model) (ctrl.Result, error) {
 	controllerutil.RemoveFinalizer(model, ModelFinalizer)
 	if err := r.Update(ctx, model); err != nil {
 		return ctrl.Result{}, fmt.Errorf("remove finalizer for %q: %w", model.Name, err)

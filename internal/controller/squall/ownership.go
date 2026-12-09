@@ -3,11 +3,16 @@
 package squall
 
 import (
+	"context"
 	"fmt"
+	"time"
 
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	squallv1alpha1 "github.com/ackstorm/squall/api/squall/v1alpha1"
 	"github.com/ackstorm/squall/internal/dstack"
@@ -57,6 +62,53 @@ func classifyRunOwnership(run *dstack.Run, model *squallv1alpha1.Model) runOwner
 	default:
 		return runFromAnotherIncarnation
 	}
+}
+
+// collidingOwner returns the OTHER live Model whose UID the run carries, or
+// nil. Run names are "<namespace>-<name>", so `a/b-c` and `a-b/c` share one
+// (D199): a run stamped by another live Model is that Model's GPU, and this
+// Model must neither adopt, sleep, wake nor delete it. A stamp naming no live
+// Model is a previous incarnation of this one, which runFromAnotherIncarnation
+// adopts.
+func (r *ModelReconciler) collidingOwner(
+	ctx context.Context, run *dstack.Run, model *squallv1alpha1.Model,
+) (*types.NamespacedName, error) {
+	if run == nil {
+		return nil, nil
+	}
+	uid := run.Env[ModelUIDEnvKey]
+	if uid == "" || uid == string(model.UID) {
+		return nil, nil
+	}
+	var models squallv1alpha1.ModelList
+	if err := r.List(ctx, &models); err != nil {
+		return nil, fmt.Errorf("list Models to check who owns run %q: %w", run.Name, err)
+	}
+	for i := range models.Items {
+		if string(models.Items[i].UID) == uid {
+			return &types.NamespacedName{Namespace: models.Items[i].Namespace, Name: models.Items[i].Name}, nil
+		}
+	}
+	return nil, nil
+}
+
+// refuseCollidingRun reports the collision and touches nothing in dstack. It
+// requeues because the owner's deletion frees the name.
+func (r *ModelReconciler) refuseCollidingRun(
+	ctx context.Context, model, original *squallv1alpha1.Model, runName string,
+	owner types.NamespacedName, logger logr.Logger,
+) (ctrl.Result, error) {
+	logger.Error(nil, "dstack run under this Model's name belongs to another live Model; leaving it alone",
+		"runName", runName, "owner", owner.String())
+	meta.SetStatusCondition(&model.Status.Conditions, metav1.Condition{
+		Type: squallv1alpha1.ConditionSchedulable, Status: metav1.ConditionFalse,
+		Reason:  squallv1alpha1.ReasonRunNameCollision,
+		Message: fmt.Sprintf("dstack run %q belongs to Model %s; rename this Model", runName, owner),
+	})
+	if err := r.Status().Patch(ctx, model, client.MergeFrom(original)); err != nil {
+		return ctrl.Result{}, fmt.Errorf("write run-name collision status for %q: %w", model.Name, err)
+	}
+	return ctrl.Result{RequeueAfter: time.Minute}, nil
 }
 
 // withModelUID returns env plus the owning Model's UID, without mutating the
