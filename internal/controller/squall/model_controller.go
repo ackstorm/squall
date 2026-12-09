@@ -201,6 +201,14 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("observe dstack state for %q: %w", model.Name, err)
 	}
+	// Before any status is copied from the run or any Apply is decided.
+	owner, err := r.collidingOwner(ctx, observed.Run, &model)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if owner != nil {
+		return r.refuseCollidingRun(ctx, &model, original, runName, *owner, logger)
+	}
 
 	// LIVE-2: reconcile status.runID/deploymentNum/serviceURL from whatever
 	// THIS pass observed, not only from a run this pass happened to Apply.
