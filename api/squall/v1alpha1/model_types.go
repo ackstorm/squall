@@ -3,6 +3,8 @@
 package v1alpha1
 
 import (
+	"time"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -615,6 +617,12 @@ type ReplicaEndpoint struct {
 	// ServicePort is where the engine listens inside the container: the far
 	// end of the forward, NOT a port reachable from outside.
 	ServicePort int32 `json:"servicePort"`
+
+	// InstanceID is the backend's id for the machine. Marketplace hosts reuse
+	// host:port across rentals, so squall-proxy pins SSH host keys per
+	// instance, not per address.
+	// +optional
+	InstanceID string `json:"instanceID,omitempty"`
 }
 
 // FleetStatus reports, per backend this Model may draw instances from, whether
@@ -802,4 +810,15 @@ type ModelList struct {
 
 func init() {
 	SchemeBuilder.Register(&Model{}, &ModelList{})
+}
+
+// ModelPrecedes reports whether Model a owns a name it shares with Model b in
+// another namespace. Requests carry the bare name only, so one of the two must
+// win: the older, ties broken by namespace. squall-proxy routes the name to the
+// winner and the controller marks the other unschedulable; both must use this.
+func ModelPrecedes(aCreated time.Time, aNamespace string, bCreated time.Time, bNamespace string) bool {
+	if !aCreated.Equal(bCreated) {
+		return aCreated.Before(bCreated)
+	}
+	return aNamespace < bNamespace
 }

@@ -103,8 +103,10 @@ type ModelSnapshot struct {
 // (a dynamic-informer-over-a-fake-client test still needs none: the fake
 // dynamic client is in-process, not envtest).
 type ModelCache struct {
-	mu     sync.RWMutex
-	byName map[string]ModelSnapshot
+	mu sync.RWMutex
+	// byName holds every namespace's Model under one name. Requests carry
+	// the bare name, so Get answers with the one ModelPrecedes picks.
+	byName map[string]map[string]ModelSnapshot
 
 	subMu sync.Mutex
 	subs  map[string]map[chan struct{}]struct{}
@@ -120,7 +122,7 @@ type ModelCache struct {
 // NewCache returns an empty, ready-to-use ModelCache.
 func NewCache() *ModelCache {
 	return &ModelCache{
-		byName: make(map[string]ModelSnapshot),
+		byName: make(map[string]map[string]ModelSnapshot),
 		subs:   make(map[string]map[chan struct{}]struct{}),
 	}
 }
@@ -136,12 +138,19 @@ func (c *ModelCache) Synced() bool { return c.synced.Load() }
 // Get reports name's current snapshot and whether it exists at all — hasCR
 // in Decide's signature. A model this cache has never seen (or has seen
 // deleted) reports hasCR: false, matching "no such Model CR in desired
-// state" (§7).
+// state" (§7). When several namespaces hold the name, the oldest Model
+// answers; the controller marks the others unschedulable.
 func (c *ModelCache) Get(name string) (ModelSnapshot, bool) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	snap, ok := c.byName[name]
-	return snap, ok
+	var best ModelSnapshot
+	found := false
+	for _, snap := range c.byName[name] {
+		if !found || squallv1alpha1.ModelPrecedes(snap.Created, snap.Namespace, best.Created, best.Namespace) {
+			best, found = snap, true
+		}
+	}
+	return best, found
 }
 
 // List returns every Model name currently known — the /v1/models discovery
@@ -156,19 +165,25 @@ func (c *ModelCache) List() []string {
 	return names
 }
 
-// Set records name's snapshot and wakes name's Subscribe-rs.
+// Set records name's snapshot in snap.Namespace and wakes name's Subscribe-rs.
 func (c *ModelCache) Set(name string, snap ModelSnapshot) {
 	c.mu.Lock()
-	c.byName[name] = snap
+	if c.byName[name] == nil {
+		c.byName[name] = make(map[string]ModelSnapshot)
+	}
+	c.byName[name][snap.Namespace] = snap
 	c.mu.Unlock()
 	c.broadcast(name)
 }
 
-// Delete removes name (e.g. the informer observed its deletion) and wakes
-// name's Subscribe-rs.
-func (c *ModelCache) Delete(name string) {
+// Delete removes namespace/name (e.g. the informer observed its deletion)
+// and wakes name's Subscribe-rs.
+func (c *ModelCache) Delete(namespace, name string) {
 	c.mu.Lock()
-	delete(c.byName, name)
+	delete(c.byName[name], namespace)
+	if len(c.byName[name]) == 0 {
+		delete(c.byName, name)
+	}
 	c.mu.Unlock()
 	c.broadcast(name)
 }
@@ -291,7 +306,7 @@ func RunInformerCache(ctx context.Context, client dynamic.Interface, namespace s
 				return
 			}
 		}
-		cache.Delete(u.GetName())
+		cache.Delete(u.GetNamespace(), u.GetName())
 	}
 
 	if _, err := informer.AddEventHandler(k8scache.ResourceEventHandlerFuncs{
@@ -321,6 +336,7 @@ type ReplicaEndpoint struct {
 	SSHPort     int
 	User        string
 	ServicePort int
+	InstanceID  string // optional; keys the SSH host-key pin
 }
 
 // replicaFromStatus reads status.replica, and returns nil unless EVERY field
@@ -336,6 +352,7 @@ func replicaFromStatus(u *unstructured.Unstructured) *ReplicaEndpoint {
 	user, _, _ := unstructured.NestedString(m, "user")
 	sshPort, _, _ := unstructured.NestedInt64(m, "sshPort")
 	servicePort, _, _ := unstructured.NestedInt64(m, "servicePort")
+	instanceID, _, _ := unstructured.NestedString(m, "instanceID")
 	if host == "" || user == "" || sshPort <= 0 || servicePort <= 0 {
 		return nil
 	}
@@ -344,5 +361,6 @@ func replicaFromStatus(u *unstructured.Unstructured) *ReplicaEndpoint {
 		SSHPort:     int(sshPort),
 		User:        user,
 		ServicePort: int(servicePort),
+		InstanceID:  instanceID,
 	}
 }

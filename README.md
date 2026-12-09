@@ -4,7 +4,7 @@
 
 ![status](https://img.shields.io/badge/status-pre--alpha-orange)
 ![release](https://img.shields.io/badge/release-v0.1.15-green)
-![go](https://img.shields.io/badge/go-1.27.3-00ADD8)
+![go](https://img.shields.io/badge/go-1.27.4-00ADD8)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 Squall gives a Kubernetes cluster access to GPU capacity it does not own. You declare a
@@ -472,6 +472,8 @@ these reasons:
 
 - **`squall-proxy` performs no authentication.** Anyone who can reach it can wake capacity and
   spend money. Deploy it on a trusted network, or put an authenticating gateway in front.
+  Inside the cluster, `proxy.networkPolicy.enabled` admits only squall's controller and the
+  peers you list (your gateway, your Prometheus), where the CNI enforces NetworkPolicy.
   This is the constraint every other limitation assumes.
 - **No admission control once a model is Ready.** The proxy forwards unlimited concurrency
   into whatever capacity exists. Nothing queues, sheds or prioritises, so under load each
@@ -505,14 +507,14 @@ references its section numbers.
 ## Development
 
 **The only thing your host needs is Docker.** No Go toolchain, no kubebuilder, no
-controller-gen, no kubectl. Squall targets Go 1.27.3, and pinning that on every developer
+controller-gen, no kubectl. Squall targets Go 1.27.4, and pinning that on every developer
 machine is not a thing anyone should have to do — so the whole toolchain lives in a container
 built from [`Dockerfile.devtools`](Dockerfile.devtools).
 
 ```bash
 make help                          # every target, self-documenting
 make doctor                        # preflight: docker, image, caches, tools. No network.
-./scripts/dev.sh go version        # -> go1.27.3
+./scripts/dev.sh go version        # -> go1.27.4
 ./scripts/dev.sh bash              # interactive shell in the devtools container
 ```
 

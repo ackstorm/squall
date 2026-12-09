@@ -33,7 +33,7 @@ func TestCache_SetGetDeleteList(t *testing.T) {
 		t.Fatalf("List() = %v, want [qwen]", got)
 	}
 
-	c.Delete("qwen")
+	c.Delete("", "qwen")
 	if _, ok := c.Get("qwen"); ok {
 		t.Fatalf("Get after Delete: ok = true, want false")
 	}
@@ -54,7 +54,7 @@ func TestCache_Subscribe_NotifiesOnSetAndDelete(t *testing.T) {
 		t.Fatal("no notification within 1s of Set")
 	}
 
-	c.Delete("qwen")
+	c.Delete("", "qwen")
 	select {
 	case <-notify:
 	case <-time.After(time.Second):
@@ -73,7 +73,7 @@ func TestCache_Subscribe_IsKeyedByModel(t *testing.T) {
 	t.Cleanup(cancel)
 
 	c.Set("unrelated", ModelSnapshot{Phase: squallv1alpha1.ModelPhaseReady})
-	c.Delete("unrelated")
+	c.Delete("", "unrelated")
 	select {
 	case <-notify:
 		t.Fatal("an unrelated model's write notified this subscriber")
@@ -294,5 +294,46 @@ func TestRunInformerCache_SyncsSetAndDelete(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("RunInformerCache did not return within 5s of ctx cancel")
+	}
+}
+
+// D199 (2): requests carry the bare name, so a name held by two namespaces
+// must route to one Model, the oldest, whichever was written last.
+func TestCache_SameNameInTwoNamespaces_OldestAnswers(t *testing.T) {
+	const nsA, nsB = "team-a", "team-b"
+	c := NewCache()
+	old := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c.Set("qwen", ModelSnapshot{Namespace: nsA, Created: old, ServiceURL: "a"})
+	c.Set("qwen", ModelSnapshot{Namespace: nsB, Created: old.Add(time.Hour), ServiceURL: "b"})
+	if snap, _ := c.Get("qwen"); snap.Namespace != nsA {
+		t.Fatalf("Get() = %s, want team-a: the newer Model took the name by being written last", snap.Namespace)
+	}
+	c.Set("qwen", ModelSnapshot{Namespace: nsA, Created: old, ServiceURL: "a2"})
+
+	if snap, _ := c.Get("qwen"); snap.Namespace != nsA || snap.ServiceURL != "a2" {
+		t.Fatalf("Get() = %s/%s, want team-a/a2 (the older Model)", snap.Namespace, snap.ServiceURL)
+	}
+	if got := c.List(); len(got) != 1 {
+		t.Fatalf("List() = %v, want the name once", got)
+	}
+
+	c.Delete(nsB, "qwen")
+	if snap, ok := c.Get("qwen"); !ok || snap.Namespace != nsA {
+		t.Fatalf("deleting the newer Model removed the older: %+v, %v", snap, ok)
+	}
+	c.Set("qwen", ModelSnapshot{Namespace: nsB, Created: old.Add(time.Hour), ServiceURL: "b"})
+	c.Delete(nsA, "qwen")
+	if snap, ok := c.Get("qwen"); !ok || snap.Namespace != nsB {
+		t.Fatalf("after the older Model is deleted, Get() = %+v, %v, want team-b", snap, ok)
+	}
+}
+
+func TestReplicaFromStatus_ReadsTheInstanceID(t *testing.T) {
+	u := &unstructured.Unstructured{Object: map[string]interface{}{"status": map[string]interface{}{
+		"replica": map[string]interface{}{"host": "h", "sshPort": int64(2), "user": "root", "servicePort": int64(8000), "instanceID": "31337"},
+	}}}
+	got := replicaFromStatus(u)
+	if got == nil || got.InstanceID != "31337" {
+		t.Fatalf("replicaFromStatus = %+v, want InstanceID 31337", got)
 	}
 }

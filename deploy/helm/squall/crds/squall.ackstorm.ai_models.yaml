@@ -715,6 +715,12 @@ spec:
                   host:
                     description: Host is the replica's publicly reachable SSH host.
                     type: string
+                  instanceID:
+                    description: |-
+                      InstanceID is the backend's id for the machine. Marketplace hosts reuse
+                      host:port across rentals, so squall-proxy pins SSH host keys per
+                      instance, not per address.
+                    type: string
                   servicePort:
                     description: |-
                       ServicePort is where the engine listens inside the container: the far

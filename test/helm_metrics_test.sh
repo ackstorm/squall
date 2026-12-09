@@ -43,3 +43,19 @@ hostq="$(helm template squall deploy/helm/squall \
   --set-string controller.metricsBindAddress=127.0.0.1:8443)"
 grep -F 'containerPort: 8443' <<<"${hostq}" >/dev/null
 grep -Fx '    port: 8443' <<<"${hostq}" >/dev/null
+
+# metricsSecure: the controller is scraped over HTTPS with a token; the scraper
+# can be bound to squall-metrics-reader.
+secure="$(helm template squall deploy/helm/squall \
+  --set-string dstack.adminToken.value=test \
+  --set controller.env.dstackURL=http://dstack \
+  --set serviceMonitor.enabled=true \
+  --set controller.metricsSecure=true \
+  --set serviceMonitor.scraperServiceAccount.name=prometheus \
+  --set serviceMonitor.scraperServiceAccount.namespace=monitoring)"
+[[ "$(grep -Fc 'scheme: https' <<<"${secure}")" -eq 1 ]]
+[[ "$(grep -c 'scheme: http$' <<<"${secure}")" -eq 2 ]]
+grep -F 'bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token' <<<"${secure}" >/dev/null
+grep -A12 'kind: ClusterRoleBinding' <<<"${secure}" | grep -A3 'name: squall-metrics-reader' | grep -F 'kind: ClusterRole' >/dev/null
+grep -B1 -F 'namespace: monitoring' <<<"${secure}" | grep -F 'name: prometheus' >/dev/null
+[[ "$(grep -Fc 'scheme: https' <<<"${monitored}" || true)" -eq 0 ]]

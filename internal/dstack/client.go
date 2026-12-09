@@ -237,6 +237,10 @@ type ReplicaEndpoint struct {
 	// ServicePort is where the engine listens INSIDE the container, i.e. the
 	// far end of the forward.
 	ServicePort int
+
+	// InstanceID is the backend's id for the machine (job_provisioning_data.
+	// instance_id): host:port is reused across rentals, the instance is not.
+	InstanceID string
 }
 
 type Run struct {
