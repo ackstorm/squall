@@ -11,16 +11,24 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-12-09
+
+**Upgrade: apply the CRD first** if you want version tags in `spec.image`; Helm never upgrades
+`crds/`:
+
+```sh
+kubectl apply --server-side -f \
+  https://github.com/ackstorm/squall/releases/download/v0.2.1/squall.ackstorm.ai_models.yaml
+```
+
 ### Changed
 
 - **dstack server 0.22.9 -> 0.22.10.** Adds the MassedCompute backend, with orphan cleanup, and a
   configurable `DSTACK_SERVER_JOB_DISCONNECTED_RETRY_TIMEOUT_SECONDS`. The Kubernetes backend now
   also reads its jump pod's ReplicaSet, which the chart already grants. Vast.ai and DigitalOcean
   orphan cleanup is still not covered (dstackai/dstack#4597, #4598).
-- `Model` `spec.image` accepts a version tag (`vllm/vllm-openai:v0.34.0`)
-  as well as a digest. A bare repository is still refused. Upgrading:
-  apply the new CRD by hand (`kubectl apply --server-side -f` the
-  release's CRD asset); Helm does not upgrade CRDs.
+- **`spec.image` accepts a version tag** (`vllm/vllm-openai:v0.34.0`) as well as a digest. A bare
+  repository is still refused.
 
 ## [0.2.0] — 2026-12-09
 
@@ -569,7 +577,8 @@ order to run this safely are listed.
   so a Model verified before upgrading keeps it empty until its run generation
   is replaced. Empty means "do not rewrite", which is the safe direction.
 
-[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ackstorm/squall/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/ackstorm/squall/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/ackstorm/squall/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/ackstorm/squall/compare/v0.1.13...v0.1.14
