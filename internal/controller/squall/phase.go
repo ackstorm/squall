@@ -241,8 +241,9 @@ func Decide(
 	// The provisioning deadline is the only destructive age-based trigger in
 	// §5.2. It must win before the three Asleep flips below: those describe a
 	// replica that reached Ready at some point, while this describes a wake
-	// that never landed. Dead, not Asleep (F20), so the next attempt mints a
-	// fresh run rather than flipping replicas on a husk.
+	// that never landed. The run is kept at replicas: 0, not deleted, so the
+	// next demand-driven wake flips that same run back up; Dead (not Asleep)
+	// reports that the wake failed and raises the alarm (D167).
 	if provisioningDue(prior, observed.Ready, spec.ProvisioningTimeout.Duration, now) {
 		return squallv1alpha1.ModelPhaseDead, Action{
 			Apply: true, Replicas: 0, Current: observed.Run, Alarm: true,
@@ -252,11 +253,10 @@ func Decide(
 
 	// Sleep check first, ahead of the Ready/Recreating/Waking dispatch
 	// below: the aggregation is the sole signal (§6), independent of
-	// hasDemand and independent of engine-readiness evidence this
-	// controller has no way to observe yet (Observed.Ready is always
-	// false today — see its doc comment). Gating this on Ready would make
-	// the sleep path unreachable in the running system, not merely
-	// cautious.
+	// hasDemand and independent of engine-readiness evidence. Do not gate it
+	// on Observed.Ready: Ready includes freshSuccess, which decays, so it
+	// answers "serving now", never "has ever served", and goes false exactly
+	// when a Model has been idle long enough to sleep (D167).
 	if spec.MinReplicas == 0 && sleepDue(observed.Activity, prior.LastRequestAt, spec.IdleTimeout.Duration, now) {
 		return squallv1alpha1.ModelPhaseAsleep, Action{
 			Apply:    true,

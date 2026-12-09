@@ -58,6 +58,9 @@ out explicitly, because that is the class of change worth reading twice.
 - **A new replica on a reused `host:port` gets the direct SSH path.** Host keys were pinned by
   address, and marketplace hosts reuse addresses across rentals, so the new machine's key was refused
   until the proxy restarted. The traffic fell back to dstack's proxy. Pins are now per instance.
+- **The test fake of dstack stores, echoes and compares the run's SSH key** like real dstack. It used
+  to drop `ssh_key_pub`, so a sleep flip that forgot the key, which dstack refuses while the GPU
+  keeps billing, passed every fake-backed test.
 
 ## [0.1.15] — 2026-11-26
 
