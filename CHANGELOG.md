@@ -20,6 +20,17 @@ out explicitly, because that is the class of change worth reading twice.
 
 ### Fixed
 
+- **A Model no longer touches another Model's GPU when their run names collide.** Run names are
+  `<namespace>-<name>`, so `ml/prod-qwen3` and `ml-prod/qwen3` share one dstack run. The second
+  Model used to adopt the first one's run, could put it to sleep mid-generation, and deleting it
+  stopped the other Model's GPU. Now a run stamped with another live Model's UID is left alone:
+  the second Model reports `Schedulable=False` with reason `RunNameCollision` until renamed, and
+  its deletion leaves the run running.
+- **Two Models with the same name in different namespaces no longer share one route.** Requests
+  carry the bare name, so `team-a/qwen` and `team-b/qwen` used to go to whichever was written
+  last, merge their activity (one Model's failures could tear down the other's GPU) and 404 after
+  either was deleted. Now the older Model owns the name; the newer one never wakes and reports
+  `Schedulable=False` with reason `DuplicateModelName` until renamed.
 - **The controller's ServiceMonitor scrapes over HTTPS when `controller.metricsSecure` is true.** It
   used `http` and got nothing.
 - **The dstack pod runs with `RuntimeDefault` seccomp, no privilege escalation and no capabilities.**
