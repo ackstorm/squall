@@ -11,6 +11,19 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-09
+
+**Upgrade: apply the CRD first.** Helm never upgrades `crds/`. Without the new CRD,
+`spec.maxConcurrentRequests` is refused and `status.replica.instanceID` is dropped:
+
+```sh
+kubectl apply --server-side -f \
+  https://github.com/ackstorm/squall/releases/download/v0.2.0/squall.ackstorm.ai_models.yaml
+```
+
+Nothing else changes on upgrade: proxy authentication, the NetworkPolicy and the concurrency
+limit are all off until you set them.
+
 ### Security
 
 - **Go 1.27.4 and current `golang.org/x/{crypto,net,text}`, gRPC and OpenTelemetry.** `govulncheck`
@@ -545,7 +558,8 @@ order to run this safely are listed.
   so a Model verified before upgrading keeps it empty until its run generation
   is replaced. Empty means "do not rewrite", which is the safe direction.
 
-[Unreleased]: https://github.com/ackstorm/squall/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ackstorm/squall/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/ackstorm/squall/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/ackstorm/squall/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/ackstorm/squall/compare/v0.1.12...v0.1.13
