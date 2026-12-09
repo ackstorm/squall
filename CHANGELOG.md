@@ -19,6 +19,11 @@ out explicitly, because that is the class of change worth reading twice.
   stopped the other Model's GPU. Now a run stamped with another live Model's UID is left alone:
   the second Model reports `Schedulable=False` with reason `RunNameCollision` until renamed, and
   its deletion leaves the run running.
+- **Two Models with the same name in different namespaces no longer share one route.** Requests
+  carry the bare name, so `team-a/qwen` and `team-b/qwen` used to go to whichever was written
+  last, merge their activity (one Model's failures could tear down the other's GPU) and 404 after
+  either was deleted. Now the older Model owns the name; the newer one never wakes and reports
+  `Schedulable=False` with reason `DuplicateModelName` until renamed.
 
 ## [0.1.15] — 2026-11-26
 
