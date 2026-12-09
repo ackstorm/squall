@@ -1058,3 +1058,87 @@ func TestForwardFailure_ClientDisconnectIsNotAReplicaFailure(t *testing.T) {
 		}
 	})
 }
+
+// D199 (3): an attempt made during the hold that never answers must not carry
+// the request past holdTimeout; the caller gets the wait contract on time.
+func TestHandler_HungAttemptDuringHold_AnswersAtTheDeadline(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	}))
+	t.Cleanup(upstream.Close)
+	t.Cleanup(func() { close(release) })
+	u, _ := url.Parse(upstream.URL)
+
+	c := NewCache()
+	c.Set("qwen", ModelSnapshot{Phase: squallv1alpha1.ModelPhaseWaking, HoldTimeout: 150 * time.Millisecond, Schedulable: true})
+	h := &Handler{
+		Cache:           c,
+		Demand:          noopDemand(t),
+		Activity:        NewActivityTracker(nil),
+		Backend:         staticBackend{u: u},
+		RefreshInterval: 20 * time.Millisecond,
+	}
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(rec, chatRequest("qwen")); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("request still held 3s into a 150ms holdTimeout: the hung attempt carried it past the deadline")
+	}
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "model not ready") {
+		t.Fatalf("got %d %q, want the 503 wait contract", rec.Code, rec.Body.String())
+	}
+}
+
+// D94: with maxConcurrentRequests, a request over the limit gets 429 at once,
+// and the slot frees when the request in flight ends.
+func TestHandler_MaxConcurrentRequests(t *testing.T) {
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		entered <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(upstream.Close)
+	u, _ := url.Parse(upstream.URL)
+
+	c := NewCache()
+	c.Set("qwen", ModelSnapshot{Phase: squallv1alpha1.ModelPhaseReady, Schedulable: true, MaxConcurrentRequests: 1})
+	h := &Handler{Cache: c, Demand: noopDemand(t), Activity: NewActivityTracker(nil), Backend: staticBackend{u: u}}
+
+	first := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(first, chatRequest("qwen")); close(done) }()
+	<-entered
+
+	over := httptest.NewRecorder()
+	overDone := make(chan struct{})
+	go func() { h.ServeHTTP(over, chatRequest("qwen")); close(overDone) }()
+	select {
+	case <-overDone:
+	case <-time.After(2 * time.Second):
+		close(release) // unblock both forwards so the test can end
+		t.Fatal("the request over the limit was forwarded instead of refused")
+	}
+	if over.Code != http.StatusTooManyRequests || over.Header().Get("Retry-After") == "" {
+		t.Fatalf("second request = %d (Retry-After %q), want 429 with Retry-After", over.Code, over.Header().Get("Retry-After"))
+	}
+
+	release <- struct{}{}
+	<-done
+	if first.Code != http.StatusOK {
+		t.Fatalf("first request = %d, want 200", first.Code)
+	}
+	go func() { <-entered; release <- struct{}{} }()
+	again := httptest.NewRecorder()
+	h.ServeHTTP(again, chatRequest("qwen"))
+	if again.Code != http.StatusOK {
+		t.Fatalf("request after the slot freed = %d, want 200", again.Code)
+	}
+}

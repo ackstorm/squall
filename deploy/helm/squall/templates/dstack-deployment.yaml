@@ -52,6 +52,11 @@ spec:
         app.kubernetes.io/component: dstack
     spec:
       serviceAccountName: dstack-backend
+      # Still root: the data PVC is root-owned. Measured 2026-12-08: dstack
+      # 0.22.9 starts and serves /healthcheck with every capability dropped.
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       # dstack has no in-cluster config support (core/backends/kubernetes/utils.py
       # only reads kubeconfig.filename/data) — this init container builds one
       # from this Pod's own ServiceAccount token, so the Kubernetes backend
@@ -94,6 +99,10 @@ spec:
           readOnly: true
         - name: kubeconfig
           mountPath: /etc/dstack/kubeconfig
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
       {{- if .Values.dstack.database.host }}
       - name: wait-for-postgres
         # dstack runs alembic migrations at startup (server/db.py) and would
@@ -175,6 +184,10 @@ spec:
           readOnly: true
         - name: config
           mountPath: /etc/dstack/config
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
       containers:
       - name: dstack
         image: "{{ .Values.dstack.image.repository }}:{{ .Values.dstack.image.tag }}"
@@ -255,6 +268,10 @@ spec:
           failureThreshold: 5
         resources:
           {{- toYaml .Values.dstack.resources | nindent 10 }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
       volumes:
       - name: data
         persistentVolumeClaim:

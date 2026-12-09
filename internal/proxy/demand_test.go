@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,4 +107,65 @@ func TestDemandCoalescer_FailedPatchDoesNotSuppressNextSignal(t *testing.T) {
 	if got := p.count(); got != 1 {
 		t.Fatalf("calls after retry following a failure = %d, want 1", got)
 	}
+}
+
+// blockingPatcher holds every call until release is closed or its context ends.
+type blockingPatcher struct {
+	entered chan struct{}
+	release chan struct{}
+	calls   int32
+}
+
+func (p *blockingPatcher) PatchDemand(ctx context.Context, _ string, _ time.Time) error {
+	atomic.AddInt32(&p.calls, 1)
+	p.entered <- struct{}{}
+	select {
+	case <-p.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// D199 (4): a Signal that finds a patch in flight must not wait behind it.
+func TestDemandCoalescer_SignalDoesNotWaitBehindAPatchInFlight(t *testing.T) {
+	p := &blockingPatcher{entered: make(chan struct{}, 2), release: make(chan struct{})}
+	c := NewDemandCoalescer(p, time.Minute, clock.NewFakeClock(time.Now()))
+	go c.Signal(context.Background(), "qwen")
+	<-p.entered
+
+	done := make(chan struct{})
+	go func() { c.Signal(context.Background(), "qwen"); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("second Signal waited behind the in-flight patch")
+	}
+	close(p.release)
+	if got := atomic.LoadInt32(&p.calls); got != 1 {
+		t.Fatalf("Patcher calls = %d, want 1", got)
+	}
+}
+
+// D199 (4): a patch the API server never answers is cut off, so the lock frees.
+func TestDemandCoalescer_PatchTimesOut(t *testing.T) {
+	p := &blockingPatcher{entered: make(chan struct{}, 2), release: make(chan struct{})}
+	c := NewDemandCoalescer(p, time.Minute, clock.NewFakeClock(time.Now()))
+	c.patchTimeout = 50 * time.Millisecond
+
+	done := make(chan struct{})
+	go func() { c.Signal(context.Background(), "qwen"); close(done) }()
+	<-p.entered
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Signal still blocked 5s after a 50ms patch timeout")
+	}
+	go c.Signal(context.Background(), "qwen") // the failed patch armed no cooldown: this one retries
+	select {
+	case <-p.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no retry after the timed-out patch")
+	}
+	close(p.release)
 }

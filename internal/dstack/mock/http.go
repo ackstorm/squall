@@ -24,6 +24,7 @@ type replicasWire struct {
 // PLAIN INT replica count, not yet normalised.
 type runSpecInWire struct {
 	RunName       string `json:"run_name"`
+	SSHKeyPub     string `json:"ssh_key_pub"`
 	Configuration struct {
 		Replicas int `json:"replicas"`
 		// IdleDuration is decoded as a POINTER so an absent key stays
@@ -42,6 +43,7 @@ type getPlanRequestWire struct {
 // replicas normalised to {min,max}, exactly as measured (§8.2).
 type normalizedRunSpecWire struct {
 	RunName       string `json:"run_name"`
+	SSHKeyPub     string `json:"ssh_key_pub,omitempty"`
 	Configuration struct {
 		Replicas replicasWire `json:"replicas"`
 		// omitempty is load-bearing: get_plan echoes this struct back and
@@ -121,6 +123,7 @@ type runOutWire struct {
 	Service       *serviceWire `json:"service"`
 	RunSpec       struct {
 		RunName       string `json:"run_name"`
+		SSHKeyPub     string `json:"ssh_key_pub,omitempty"`
 		Configuration struct {
 			Replicas     replicasWire      `json:"replicas"`
 			IdleDuration *int              `json:"idle_duration,omitempty"`
@@ -136,6 +139,7 @@ func runToWire(run *Run) runOutWire {
 	out.Status = run.Status
 	out.DeploymentNum = run.DeploymentNum
 	out.RunSpec.RunName = run.Name
+	out.RunSpec.SSHKeyPub = run.SSHKeyPub
 	out.RunSpec.Configuration.Replicas = replicasWire{Min: run.Replicas, Max: run.Replicas}
 	out.RunSpec.Configuration.IdleDuration = run.IdleDuration
 	out.RunSpec.Configuration.Env = run.Env
@@ -244,6 +248,7 @@ func (s *Server) handleGetPlan(w http.ResponseWriter, r *http.Request) {
 	// not against what get_plan just re-read; see internal/dstack/http.go).
 	var normalized normalizedRunSpecWire
 	normalized.RunName = in.RunSpec.RunName
+	normalized.SSHKeyPub = in.RunSpec.SSHKeyPub
 	normalized.Configuration.Replicas = replicasWire{Min: in.RunSpec.Configuration.Replicas, Max: in.RunSpec.Configuration.Replicas}
 	normalized.Configuration.IdleDuration = in.RunSpec.Configuration.IdleDuration
 	normalized.Configuration.Env = in.RunSpec.Configuration.Env
@@ -286,6 +291,7 @@ func (s *Server) handleApply(w http.ResponseWriter, r *http.Request) {
 		Force:        in.Force,
 		IdleDuration: spec.Configuration.IdleDuration,
 		Env:          spec.Configuration.Env,
+		SSHKeyPub:    spec.SSHKeyPub,
 	})
 	switch {
 	case errors.Is(err, ErrCannotOverride):

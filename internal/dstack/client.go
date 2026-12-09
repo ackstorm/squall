@@ -237,6 +237,10 @@ type ReplicaEndpoint struct {
 	// ServicePort is where the engine listens INSIDE the container, i.e. the
 	// far end of the forward.
 	ServicePort int
+
+	// InstanceID is the backend's id for the machine (job_provisioning_data.
+	// instance_id): host:port is reused across rentals, the instance is not.
+	InstanceID string
 }
 
 type Run struct {
@@ -365,8 +369,9 @@ type Client interface {
 	// idle_duration (F21, always sent as 0 — there is no spec.fleet on the
 	// Model any more); Delete does not and must not model that release.
 	Delete(ctx context.Context, name string) error
-	// ListRuns returns the active runs the token can see, for the orphan
-	// diff (§5.2). It is one page: a full page is an error, not a truncation.
+	// ListRuns returns every active run the token can see, for the orphan
+	// diff (§5.2). It pages (D192); a page that does not advance, or more
+	// than listRunsMaxPages pages, is an error rather than a truncation.
 	ListRuns(ctx context.Context) ([]Run, error)
 
 	// BackendConfigured reports whether backend is configured on the dstack

@@ -48,7 +48,7 @@ SCAN_ROOT="${HOST_PWD:-$REPO_ROOT}"
 
 # --- 1. gitleaks (full history) ---
 hdr "gitleaks (full history)"
-if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:latest \
+if docker run --rm -v "$SCAN_ROOT:/repo:ro" zricethezav/gitleaks:v8.30.1 \
      detect --source=/repo --redact --no-banner --config=/repo/.gitleaks.toml; then
   ok "no leaks detected"
 else
@@ -57,7 +57,7 @@ fi
 
 # --- 2. trufflehog (full history, verified live secrets only) ---
 hdr "trufflehog (full history)"
-if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:latest \
+if docker run --rm -v "$SCAN_ROOT:/pwd:ro" trufflesecurity/trufflehog:3.100.1 \
      git file:///pwd --only-verified --fail --no-update; then
   ok "no verified live secrets"
 else
@@ -100,6 +100,16 @@ if [[ -z $MAIL_HITS ]]; then
 else
   fail "ackstorm emails in tracked files:"
   printf '%s\n' "$MAIL_HITS" | head -20
+fi
+
+# --- 5. govulncheck (vulnerable dependency code the binaries can reach) ---
+hdr "govulncheck"
+if ! command -v govulncheck >/dev/null 2>&1; then
+  fail "govulncheck is not installed (run through make qa-security)"
+elif govulncheck ./...; then
+  ok "no reachable vulnerabilities"
+else
+  fail "govulncheck found reachable vulnerabilities (see output above)"
 fi
 
 # --- Summary ---

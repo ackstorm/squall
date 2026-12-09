@@ -201,6 +201,14 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	if err != nil {
 		return ctrl.Result{}, fmt.Errorf("observe dstack state for %q: %w", model.Name, err)
 	}
+	// Before any status is copied from the run or any Apply is decided.
+	owner, err := r.collidingOwner(ctx, observed.Run, &model)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if owner != nil {
+		return r.refuseCollidingRun(ctx, &model, original, runName, *owner, logger)
+	}
 
 	// LIVE-2: reconcile status.runID/deploymentNum/serviceURL from whatever
 	// THIS pass observed, not only from a run this pass happened to Apply.
@@ -244,7 +252,22 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 
 	newPhase, action := Decide(observed, model.Status, model.Spec, demand, now)
 
-	if action.Apply && action.Replicas > 0 {
+	namesake, err := r.olderNamesake(ctx, &model)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	switch {
+	case namesake != nil:
+		markDuplicateName(&model, *namesake)
+		if action.Apply && action.Replicas > 0 {
+			// The proxy routes this name to the older Model; a wake here
+			// (minReplicas, or demand from an older proxy) bills a GPU
+			// nothing can reach. Sleep still goes through.
+			logger.Error(nil, "refusing to wake: an older Model has the same name", "owner", namesake.String())
+			action.Apply = false
+			newPhase = model.Status.Phase
+		}
+	case action.Apply && action.Replicas > 0:
 		r.checkSchedulable(ctx, &model, &action, &newPhase, logger)
 	}
 
@@ -674,10 +697,18 @@ func reportProvisioningTimeout(logger logr.Logger, action Action, model *squallv
 	logger.Error(nil, "PROVISIONING DEADLINE EXCEEDED: this wake never reached Ready, so squall is destroying it rather than paying for an instance that may never serve",
 		"model", model.Name, "wakeStartedAt", model.Status.WakeStartedAt,
 		"provisioningTimeout", model.Spec.ProvisioningTimeout.Duration)
+	// D151 (d): say which deadline, and the last cause dstack gave, so
+	// `kubectl describe` explains a Dead Model without the controller log.
+	msg := fmt.Sprintf("the wake did not reach Ready within provisioningTimeout (%s); the run was scaled to 0 and the next request wakes it again",
+		model.Spec.ProvisioningTimeout.Duration)
+	if c := meta.FindStatusCondition(model.Status.Conditions, squallv1alpha1.ConditionProvisioning); c != nil &&
+		c.Status == metav1.ConditionFalse && c.Message != "" {
+		msg += "; last provisioning failure: " + c.Message
+	}
 	meta.SetStatusCondition(&model.Status.Conditions, metav1.Condition{
 		Type: squallv1alpha1.ConditionHealthy, Status: metav1.ConditionFalse,
 		Reason:  squallv1alpha1.ReasonProvisioningTimeout,
-		Message: "provisioning deadline exceeded before the replica became Ready",
+		Message: msg,
 	})
 }
 
@@ -1261,5 +1292,6 @@ func replicaStatus(e *dstack.ReplicaEndpoint) *squallv1alpha1.ReplicaEndpoint {
 		SSHPort:     int32(e.SSHPort),
 		User:        e.User,
 		ServicePort: int32(e.ServicePort),
+		InstanceID:  e.InstanceID,
 	}
 }

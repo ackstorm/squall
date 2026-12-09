@@ -26,6 +26,7 @@ import (
 // dial, because the host-key callback ran inside ssh.Dial while the caller
 // still held the same mutex. Only an actual handshake reaches that code.
 type fakeReplica struct {
+	ln          net.Listener
 	addr        string
 	servicePort int
 	hostKey     ssh.Signer
@@ -36,8 +37,13 @@ type fakeReplica struct {
 // dialling backend — the same shape dstack's replicas expose.
 func startFakeReplica(t *testing.T, backend string, hostKey ssh.Signer, authorized ssh.PublicKey) *fakeReplica {
 	t.Helper()
+	return startFakeReplicaAt(t, "127.0.0.1:0", backend, hostKey, authorized)
+}
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func startFakeReplicaAt(t *testing.T, listen, backend string, hostKey ssh.Signer, authorized ssh.PublicKey) *fakeReplica {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
@@ -45,7 +51,7 @@ func startFakeReplica(t *testing.T, backend string, hostKey ssh.Signer, authoriz
 
 	_, portStr, _ := net.SplitHostPort(backend)
 	port, _ := strconv.Atoi(portStr)
-	r := &fakeReplica{addr: ln.Addr().String(), servicePort: port, hostKey: hostKey}
+	r := &fakeReplica{ln: ln, addr: ln.Addr().String(), servicePort: port, hostKey: hostKey}
 
 	cfg := &ssh.ServerConfig{
 		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
@@ -258,6 +264,36 @@ func TestSSHBackend_RejectsChangedHostKey(t *testing.T) {
 	if err := cb("replica:40097", nil, testSigner(t).PublicKey()); err == nil {
 		t.Fatal("a CHANGED host key was accepted: pinning is not in effect")
 	}
+}
+
+// D199 (5): marketplace hosts reuse host:port across rentals. A new instance
+// there has a new host key and must get its own first use; the same instance
+// offering a different key is still refused.
+func TestSSHBackend_NewInstanceOnAReusedAddressGetsItsOwnPin(t *testing.T) {
+	signer := testSigner(t)
+	first := startFakeReplica(t, "127.0.0.1:9", testSigner(t), signer.PublicKey())
+	host, portStr, _ := net.SplitHostPort(first.addr)
+	port, _ := strconv.Atoi(portStr)
+	e := ReplicaEndpoint{Host: host, SSHPort: port, User: "squall", ServicePort: 9, InstanceID: "i-1"}
+
+	b := &SSHBackend{}
+	tun, err := b.dial(e, signer)
+	if err != nil {
+		t.Fatalf("first dial: %v", err)
+	}
+	_ = tun.client.Close()
+	_ = first.ln.Close()
+
+	startFakeReplicaAt(t, first.addr, "127.0.0.1:9", testSigner(t), signer.PublicKey())
+	if _, err := b.dial(e, signer); err == nil {
+		t.Fatal("the same instance offered a different host key and was accepted")
+	}
+	e.InstanceID = "i-2"
+	tun, err = b.dial(e, signer)
+	if err != nil {
+		t.Fatalf("a new instance on a reused host:port was refused: %v", err)
+	}
+	_ = tun.client.Close()
 }
 
 // TestSSHBackend_NoReplicaOrNoKeyFallsBack covers the two ordinary reasons the

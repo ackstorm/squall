@@ -3,6 +3,8 @@
 package v1alpha1
 
 import (
+	"time"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -375,6 +377,15 @@ type ModelSpec struct {
 	// +optional
 	HoldTimeout metav1.Duration `json:"holdTimeout,omitempty"`
 
+	// MaxConcurrentRequests caps how many requests for this Model each
+	// squall-proxy replica handles at once, held ones included; the rest get
+	// 429 with Retry-After. A replica's throughput is shared across its
+	// streams, so past some concurrency every caller slows down and long
+	// requests miss their own timeouts (D94). Absent or 0: no limit.
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	MaxConcurrentRequests int32 `json:"maxConcurrentRequests,omitempty"`
+
 	// IdleTimeout is how long squall keeps paying after the last request,
 	// with the model loaded and answering instantly. Once in-flight
 	// requests are 0 and the newest request is older than this, the
@@ -459,6 +470,11 @@ type ModelSpec struct {
 	// this whole window — counted from its wake, or from the moment it last
 	// lost readiness — is destroyed, alarmed, and marked Dead. No other
 	// timeout in this spec destroys anything — see MaxLifetime.
+	//
+	// It bounds one attempt, not the whole wake: when the run dies while
+	// waking and squall recreates it, the window restarts with the new run.
+	// A wake with recreates can therefore pay for longer than this, but an
+	// attempt that is still coming up is never cut short (D151 (c)).
 	ProvisioningTimeout metav1.Duration `json:"provisioningTimeout"`
 
 	// MaxLifetime is ALERT-ONLY (§5.2) — it is exported as a metric pair
@@ -621,6 +637,12 @@ type ReplicaEndpoint struct {
 	// ServicePort is where the engine listens inside the container: the far
 	// end of the forward, NOT a port reachable from outside.
 	ServicePort int32 `json:"servicePort"`
+
+	// InstanceID is the backend's id for the machine. Marketplace hosts reuse
+	// host:port across rentals, so squall-proxy pins SSH host keys per
+	// instance, not per address.
+	// +optional
+	InstanceID string `json:"instanceID,omitempty"`
 }
 
 // FleetStatus reports, per backend this Model may draw instances from, whether
@@ -808,4 +830,15 @@ type ModelList struct {
 
 func init() {
 	SchemeBuilder.Register(&Model{}, &ModelList{})
+}
+
+// ModelPrecedes reports whether Model a owns a name it shares with Model b in
+// another namespace. Requests carry the bare name only, so one of the two must
+// win: the older, ties broken by namespace. squall-proxy routes the name to the
+// winner and the controller marks the other unschedulable; both must use this.
+func ModelPrecedes(aCreated time.Time, aNamespace string, bCreated time.Time, bNamespace string) bool {
+	if !aCreated.Equal(bCreated) {
+		return aCreated.Before(bCreated)
+	}
+	return aNamespace < bNamespace
 }

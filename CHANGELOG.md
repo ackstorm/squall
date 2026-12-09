@@ -18,6 +18,80 @@ out explicitly, because that is the class of change worth reading twice.
   apply the new CRD by hand (`kubectl apply --server-side -f` the
   release's CRD asset); Helm does not upgrade CRDs.
 
+## [0.2.0] — 2026-12-09
+
+**Upgrade: apply the CRD first.** Helm never upgrades `crds/`. Without the new CRD,
+`spec.maxConcurrentRequests` is refused and `status.replica.instanceID` is dropped:
+
+```sh
+kubectl apply --server-side -f \
+  https://github.com/ackstorm/squall/releases/download/v0.2.0/squall.ackstorm.ai_models.yaml
+```
+
+Nothing else changes on upgrade: proxy authentication, the NetworkPolicy and the concurrency
+limit are all off until you set them.
+
+### Security
+
+- **Go 1.27.4 and current `golang.org/x/{crypto,net,text}`, gRPC and OpenTelemetry.** `govulncheck`
+  found 21 vulnerabilities the binaries could reach. Among them, `x/crypto` v0.24.0 in the proxy's
+  SSH path to the replica, and an `x/net` HTTP/2 infinite loop on its forward path. `make
+  qa-security` now runs `govulncheck`, so the release gate fails on a reachable one.
+
+### Added
+
+- **Proxy authentication: `proxy.auth.tokenSecret`.** Name an existing Secret, and `/v1/*` answers
+  401 unless the caller sends `Authorization: Bearer <token>`. Configure the same token as the
+  `api_key` of squall's models in LiteLLM. `/healthz`, `/metrics` and the controller's activity
+  query stay open. Off by default: an upgrade changes nothing until you set it.
+- **`spec.maxConcurrentRequests`**: caps how many requests for a Model each proxy replica handles at
+  once, held ones included; the rest get 429 with `Retry-After` (D94). Absent or 0: no limit.
+- **`proxy.networkPolicy`** (off by default): a NetworkPolicy that admits only squall's controller
+  and the peers you list in `proxy.networkPolicy.from` to the proxy.
+- **`serviceMonitor.scraperServiceAccount`**: binds your Prometheus ServiceAccount to
+  `squall-metrics-reader` for a secured controller metrics endpoint.
+- **`status.replica.instanceID`**: the backend's id for the machine serving the replica.
+
+### Fixed
+
+- **The caller's `Authorization` header is never forwarded.** With no dstack token configured, it
+  used to reach the upstream as is.
+- **A Model that dies on its provisioning deadline says why.** The `Healthy` condition names the
+  `provisioningTimeout` that passed and the last provisioning failure dstack reported (D151 (d)).
+- **A Model no longer touches another Model's GPU when their run names collide.** Run names are
+  `<namespace>-<name>`, so `ml/prod-qwen3` and `ml-prod/qwen3` share one dstack run. The second
+  Model used to adopt the first one's run, could put it to sleep mid-generation, and deleting it
+  stopped the other Model's GPU. Now a run stamped with another live Model's UID is left alone:
+  the second Model reports `Schedulable=False` with reason `RunNameCollision` until renamed, and
+  its deletion leaves the run running.
+- **Two Models with the same name in different namespaces no longer share one route.** Requests
+  carry the bare name, so `team-a/qwen` and `team-b/qwen` used to go to whichever was written
+  last, merge their activity (one Model's failures could tear down the other's GPU) and 404 after
+  either was deleted. Now the older Model owns the name; the newer one never wakes and reports
+  `Schedulable=False` with reason `DuplicateModelName` until renamed.
+- **The controller's ServiceMonitor scrapes over HTTPS when `controller.metricsSecure` is true.** It
+  used `http` and got nothing.
+- **The dstack pod runs with `RuntimeDefault` seccomp, no privilege escalation and no capabilities.**
+  It still runs as root, because its data volume is root-owned.
+- **The controller no longer holds an unused `update` on the replica SSH key Secret.**
+- **A prerelease no longer moves the `:latest` image tags.**
+- **`release-check` requires the version's CHANGELOG section,** so a release without notes fails
+  before images and chart are pushed, not after.
+- **gitleaks and trufflehog are pinned** to v8.30.1 and 3.100.1 in the security scans.
+- **A held request answers at its `holdTimeout` even when a forward attempt hangs.** Attempts made
+  during the hold ran inline in the wait loop with no deadline, so one that never answered carried
+  the request up to `maxRequestDuration` (45m). They are now cut at the hold deadline unless they
+  already have a response. Once the Model is Ready, attempts keep the request's own deadline,
+  because a non-streaming generation sends no headers until it ends.
+- **Waiting requests no longer queue behind a slow demand patch.** A request that finds a patch in
+  flight for its Model goes on without waiting, and each patch times out after 10s.
+- **A new replica on a reused `host:port` gets the direct SSH path.** Host keys were pinned by
+  address, and marketplace hosts reuse addresses across rentals, so the new machine's key was refused
+  until the proxy restarted. The traffic fell back to dstack's proxy. Pins are now per instance.
+- **The test fake of dstack stores, echoes and compares the run's SSH key** like real dstack. It used
+  to drop `ssh_key_pub`, so a sleep flip that forgot the key, which dstack refuses while the GPU
+  keeps billing, passed every fake-backed test.
+
 ## [0.1.15] — 2026-11-26
 
 ### Changed
@@ -491,7 +565,8 @@ order to run this safely are listed.
   so a Model verified before upgrading keeps it empty until its run generation
   is replaced. Empty means "do not rewrite", which is the safe direction.
 
-[Unreleased]: https://github.com/ackstorm/squall/compare/v0.1.15...HEAD
+[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ackstorm/squall/compare/v0.1.15...v0.2.0
 [0.1.15]: https://github.com/ackstorm/squall/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/ackstorm/squall/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/ackstorm/squall/compare/v0.1.12...v0.1.13

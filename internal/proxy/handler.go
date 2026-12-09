@@ -54,6 +54,7 @@ const (
 	// replica. See the Activity.Failure guard in ServeHTTP.
 	outcomeClientGone = "client-gone"
 	outcomeCeiling    = "request-ceiling"
+	outcomeOverLimit  = "over-limit"
 )
 
 // errRequestCeiling distinguishes squall's own bound from a client disconnect.
@@ -164,6 +165,7 @@ type Handler struct {
 
 	pendingMu sync.Mutex
 	pending   map[string]int
+	active    map[string]int // requests per model counted against MaxConcurrentRequests
 }
 
 // refreshIntervalFor derives a held request's demand-refresh cadence from
@@ -265,15 +267,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// from the sleep decision — aggregateActivity's soundness argument
 	// ("Begin before any upstream call") is untouched.
 	if hasCR {
-		var cancel context.CancelFunc
-		r, cancel = applyRequestCeiling(r, h.MaxRequestDuration)
-		defer cancel()
-		done := h.Activity.Begin(model)
-		defer done()
-		if h.Metrics != nil {
-			metricsDone := h.Metrics.Begin(metricModel)
-			defer metricsDone()
+		release, ok := h.acquireSlot(model, snap.MaxConcurrentRequests)
+		if !ok {
+			rec.outcome = outcomeOverLimit
+			answerOverLimit(w)
+			return
 		}
+		defer release()
+		var done func()
+		r, done = h.track(r, model, metricModel)
+		defer done()
 	}
 	action := Decide(snap.Phase, hasCR, 0)
 	rec.phase = snap.Phase
@@ -355,7 +358,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// and a 404's meaning (still waking vs. actually dead) depends
 			// on which phase is current right now.
 			freshSnap, _ := h.Cache.Get(model)
-			if resp, res, _ := h.attemptForward(r.Context(), r, model, body, freshSnap.Phase); res == attemptCommit {
+			if resp, res, _ := h.attemptBefore(r.Context(), deadline, r, model, body, freshSnap.Phase); res == attemptCommit {
 				committed = resp
 				stopHold()
 			}
@@ -541,6 +544,44 @@ func (h *Handler) retryForward(ctx context.Context, r *http.Request, model strin
 	}
 }
 
+// attemptBefore is attemptForward cut off at deadline unless it commits
+// first (D199 (3)): the hold's attempts run inline in Await's loop, so one
+// hung attempt would carry the request past the hold deadline, up to
+// maxRequestDuration. A committed response keeps its context until its body
+// is closed, because that context carries the stream. Only the hold uses it:
+// once the phase is Ready, a non-streaming generation legitimately sends no
+// headers until it ends.
+func (h *Handler) attemptBefore(ctx context.Context, deadline time.Time, r *http.Request, model string, body []byte, phase squallv1alpha1.ModelPhase) (*http.Response, attemptResult, error) {
+	attemptCtx, cancel := context.WithCancel(ctx)
+	expire := time.AfterFunc(time.Until(deadline), cancel)
+	resp, res, err := h.attemptForward(attemptCtx, r, model, body, phase)
+	if !expire.Stop() {
+		if res == attemptCommit {
+			_ = resp.Body.Close()
+		}
+		cancel()
+		return nil, attemptRetry, errors.Join(errors.New("hold deadline reached during the attempt"), err)
+	}
+	if res != attemptCommit {
+		cancel()
+		return resp, res, err
+	}
+	resp.Body = cancelOnClose{ReadCloser: resp.Body, cancel: cancel}
+	return resp, res, err
+}
+
+// cancelOnClose releases a committed attempt's context with its body.
+type cancelOnClose struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelOnClose) Close() error {
+	err := c.ReadCloser.Close()
+	c.cancel()
+	return err
+}
+
 // commit streams a committed upstream response to the client and records
 // §6's evidence (b). A raw upstream 403 is translated per F23 (auth fault,
 // never a wake) BEFORE anything reaches the wire.
@@ -610,6 +651,53 @@ func (h *Handler) acquirePending(model string) bool {
 	}
 	h.pending[model]++
 	return true
+}
+
+// track applies the request ceiling and counts the request in flight for
+// activity and metrics until done is called.
+func (h *Handler) track(r *http.Request, model, metricModel string) (*http.Request, func()) {
+	r, cancel := applyRequestCeiling(r, h.MaxRequestDuration)
+	activityDone := h.Activity.Begin(model)
+	metricsDone := func() {}
+	if h.Metrics != nil {
+		metricsDone = h.Metrics.Begin(metricModel)
+	}
+	return r, func() {
+		metricsDone()
+		activityDone()
+		cancel()
+	}
+}
+
+// answerOverLimit refuses a request over maxConcurrentRequests (D94) before
+// any wake or forward; LiteLLM retries a 429.
+func answerOverLimit(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", "1")
+	w.WriteHeader(http.StatusTooManyRequests)
+	_, _ = w.Write([]byte(`{"error":{"message":"model is at its maxConcurrentRequests","type":"rate_limit_error"}}`))
+}
+
+// acquireSlot takes one of model's limit concurrent slots on this replica,
+// or reports false when all are taken. limit <= 0 means no limit.
+func (h *Handler) acquireSlot(model string, limit int) (release func(), ok bool) {
+	if limit <= 0 {
+		return func() {}, true
+	}
+	h.pendingMu.Lock()
+	defer h.pendingMu.Unlock()
+	if h.active == nil {
+		h.active = make(map[string]int)
+	}
+	if h.active[model] >= limit {
+		return nil, false
+	}
+	h.active[model]++
+	return func() {
+		h.pendingMu.Lock()
+		defer h.pendingMu.Unlock()
+		h.active[model]--
+	}, true
 }
 
 func (h *Handler) releasePending(model string) {

@@ -35,9 +35,10 @@ type jobSubmissionWire struct {
 // says how to REACH a replica. Only the fields a direct tunnel needs are
 // decoded.
 type jobProvisioningDataWire struct {
-	Hostname string `json:"hostname"`
-	SSHPort  int    `json:"ssh_port"`
-	Username string `json:"username"`
+	InstanceID string `json:"instance_id"`
+	Hostname   string `json:"hostname"`
+	SSHPort    int    `json:"ssh_port"`
+	Username   string `json:"username"`
 
 	// Price is what this replica costs PER HOUR, as the backend quoted it.
 	// MEASURED live 2026-08-31 against a real vastai run: 1.89445. It is the
@@ -128,6 +129,7 @@ func replicaEndpoint(jobs []jobWire, deploymentNum int) *ReplicaEndpoint {
 				SSHPort:     p.SSHPort,
 				User:        p.Username,
 				ServicePort: j.JobSpec.ServicePort,
+				InstanceID:  p.InstanceID,
 			}
 		}
 	}
