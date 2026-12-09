@@ -26,3 +26,9 @@ policy="$(awk '/^kind: NetworkPolicy/{p=1} p&&/^---/{exit} p' <<<"${netpol}")"
 grep -F 'control-plane: controller-manager' <<<"${policy}" >/dev/null
 grep -F 'kubernetes.io/metadata.name: litellm' <<<"${policy}" >/dev/null
 grep -F 'app.kubernetes.io/component: proxy' <<<"${policy}" >/dev/null
+
+# Proxy auth: off by default; with a Secret name, the proxy reads its token from it.
+[[ "$(grep -Fc 'SQUALL_PROXY_TOKEN' <<<"${rendered}" || true)" -eq 0 ]]
+authed="$(helm template squall deploy/helm/squall "${base[@]}" --set proxy.auth.tokenSecret.name=squall-proxy-token)"
+grep -A5 'name: SQUALL_PROXY_TOKEN' <<<"${authed}" | grep -F 'name: "squall-proxy-token"' >/dev/null
+grep -A5 'name: SQUALL_PROXY_TOKEN' <<<"${authed}" | grep -F 'key: "token"' >/dev/null

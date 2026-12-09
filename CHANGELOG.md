@@ -20,14 +20,24 @@ out explicitly, because that is the class of change worth reading twice.
 
 ### Added
 
+- **Proxy authentication: `proxy.auth.tokenSecret`.** Name an existing Secret, and `/v1/*` answers
+  401 unless the caller sends `Authorization: Bearer <token>`. Configure the same token as the
+  `api_key` of squall's models in LiteLLM. `/healthz`, `/metrics` and the controller's activity
+  query stay open. Off by default: an upgrade changes nothing until you set it.
+- **`spec.maxConcurrentRequests`**: caps how many requests for a Model each proxy replica handles at
+  once, held ones included; the rest get 429 with `Retry-After` (D94). Absent or 0: no limit.
 - **`proxy.networkPolicy`** (off by default): a NetworkPolicy that admits only squall's controller
-  and the peers you list in `proxy.networkPolicy.from` to the proxy, which has no authentication.
+  and the peers you list in `proxy.networkPolicy.from` to the proxy.
 - **`serviceMonitor.scraperServiceAccount`**: binds your Prometheus ServiceAccount to
   `squall-metrics-reader` for a secured controller metrics endpoint.
 - **`status.replica.instanceID`**: the backend's id for the machine serving the replica.
 
 ### Fixed
 
+- **The caller's `Authorization` header is never forwarded.** With no dstack token configured, it
+  used to reach the upstream as is.
+- **A Model that dies on its provisioning deadline says why.** The `Healthy` condition names the
+  `provisioningTimeout` that passed and the last provisioning failure dstack reported (D151 (d)).
 - **A Model no longer touches another Model's GPU when their run names collide.** Run names are
   `<namespace>-<name>`, so `ml/prod-qwen3` and `ml-prod/qwen3` share one dstack run. The second
   Model used to adopt the first one's run, could put it to sleep mid-generation, and deleting it

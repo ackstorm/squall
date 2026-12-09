@@ -149,8 +149,10 @@ func TestDrill_DiesBetweenCreatingTheGPUAndRecordingIt(t *testing.T) {
 		t.Fatalf("phase = %q, want Dead: the stop must come from the provisioning deadline", stored.Status.Phase)
 	}
 	if c := meta.FindStatusCondition(stored.Status.Conditions, squallv1alpha1.ConditionHealthy); c == nil ||
-		c.Reason != squallv1alpha1.ReasonProvisioningTimeout {
-		t.Fatalf("Healthy condition = %+v, want reason %s", c, squallv1alpha1.ReasonProvisioningTimeout)
+		c.Reason != squallv1alpha1.ReasonProvisioningTimeout ||
+		!strings.Contains(c.Message, m.Spec.ProvisioningTimeout.Duration.String()) {
+		t.Fatalf("Healthy condition = %+v, want reason %s and a message naming the deadline (D151 (d))",
+			c, squallv1alpha1.ReasonProvisioningTimeout)
 	}
 }
 

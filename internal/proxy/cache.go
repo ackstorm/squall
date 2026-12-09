@@ -91,6 +91,9 @@ type ModelSnapshot struct {
 	// caller's own value must be left alone (D100).
 	ForwardModel string
 
+	// MaxConcurrentRequests is spec.maxConcurrentRequests; 0 means no limit.
+	MaxConcurrentRequests int
+
 	// Schedulable mirrors the Schedulable condition. False means the
 	// controller established this Model cannot provision at all, so holding
 	// a request for holdTimeout would only delay a certain failure.
@@ -264,6 +267,7 @@ func RunInformerCache(ctx context.Context, client dynamic.Interface, namespace s
 		}
 		features, _, _ := unstructured.NestedStringSlice(u.Object, "spec", "features")
 		owner, _, _ := unstructured.NestedString(u.Object, "spec", "owner")
+		maxConcurrent, _, _ := unstructured.NestedInt64(u.Object, "spec", "maxConcurrentRequests")
 		serviceURL, _, _ := unstructured.NestedString(u.Object, "status", "serviceURL")
 		servedModel, _, _ := unstructured.NestedString(u.Object, "status", "servedModel")
 		forwardModel, _, _ := unstructured.NestedString(u.Object, "status", "forwardModel")
@@ -294,6 +298,8 @@ func RunInformerCache(ctx context.Context, client dynamic.Interface, namespace s
 			ServedModel:  servedModel,
 			ForwardModel: forwardModel,
 			Schedulable:  schedulable,
+
+			MaxConcurrentRequests: int(maxConcurrent),
 		})
 	}
 	remove := func(obj interface{}) {

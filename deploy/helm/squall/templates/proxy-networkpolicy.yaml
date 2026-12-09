@@ -1,8 +1,7 @@
 {{- if .Values.proxy.networkPolicy.enabled }}
-# The proxy has no authentication: whoever reaches it can wake a paid GPU, and
-# on the dstack route it adds squall's own dstack token. Only the controller
-# (activity queries) and the peers in proxy.networkPolicy.from get in. Enforced
-# only where the CNI implements NetworkPolicy.
+# Whoever reaches the proxy can wake a paid GPU, unless proxy.auth is set. Only
+# the controller (activity queries) and the peers in proxy.networkPolicy.from
+# get in. Enforced only where the CNI implements NetworkPolicy.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

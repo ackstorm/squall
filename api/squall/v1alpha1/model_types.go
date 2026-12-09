@@ -371,6 +371,15 @@ type ModelSpec struct {
 	// +optional
 	HoldTimeout metav1.Duration `json:"holdTimeout,omitempty"`
 
+	// MaxConcurrentRequests caps how many requests for this Model each
+	// squall-proxy replica handles at once, held ones included; the rest get
+	// 429 with Retry-After. A replica's throughput is shared across its
+	// streams, so past some concurrency every caller slows down and long
+	// requests miss their own timeouts (D94). Absent or 0: no limit.
+	// +kubebuilder:validation:Minimum=0
+	// +optional
+	MaxConcurrentRequests int32 `json:"maxConcurrentRequests,omitempty"`
+
 	// IdleTimeout is how long squall keeps paying after the last request,
 	// with the model loaded and answering instantly. Once in-flight
 	// requests are 0 and the newest request is older than this, the
@@ -455,6 +464,11 @@ type ModelSpec struct {
 	// this whole window — counted from its wake, or from the moment it last
 	// lost readiness — is destroyed, alarmed, and marked Dead. No other
 	// timeout in this spec destroys anything — see MaxLifetime.
+	//
+	// It bounds one attempt, not the whole wake: when the run dies while
+	// waking and squall recreates it, the window restarts with the new run.
+	// A wake with recreates can therefore pay for longer than this, but an
+	// attempt that is still coming up is never cut short (D151 (c)).
 	ProvisioningTimeout metav1.Duration `json:"provisioningTimeout"`
 
 	// MaxLifetime is ALERT-ONLY (§5.2) — it is exported as a metric pair
