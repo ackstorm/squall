@@ -11,6 +11,14 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Security
+
+- **Go 1.27.5 and `golang.org/x/net` v0.64.0.** `govulncheck` found six vulnerabilities the binaries
+  could reach in Go 1.27.4's standard library, all denial of service by CPU or memory except one:
+  `net/http` (trailers through `ReverseProxy`, IDNA processing, media type parsing, an HTTPS-proxy
+  HTTP/2 connection pooled under the target's authority), `mime/multipart` and `encoding/json`.
+  Two of them are also in `x/net` v0.63.0.
+
 ## [0.2.1] — 2026-12-09
 
 **Upgrade: apply the CRD first** if you want version tags in `spec.image`; Helm never upgrades
