@@ -11,6 +11,13 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Security
+
+- **The dstack pod runs as non-root**, as the `dstack` user (uid 1000) of dstack's image, with its
+  data at `/home/dstack/.dstack/server`. A `chown-data` init container, root with only
+  `CAP_CHOWN`, hands the data volume to that user on every start, so an existing volume written
+  as root is taken over on upgrade with nothing to do.
+
 ## [0.2.3] — 2026-12-21
 
 ### Changed
