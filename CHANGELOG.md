@@ -11,6 +11,8 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+## [0.2.4] — 2026-12-21
+
 ### Security
 
 - **The dstack pod runs as non-root**, as the `dstack` user (uid 1000) of dstack's image, with its
@@ -605,7 +607,8 @@ order to run this safely are listed.
   so a Model verified before upgrading keeps it empty until its run generation
   is replaced. Empty means "do not rewrite", which is the safe direction.
 
-[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/ackstorm/squall/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/ackstorm/squall/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ackstorm/squall/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/ackstorm/squall/compare/v0.2.0...v0.2.1
