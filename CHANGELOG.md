@@ -11,6 +11,15 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Changed
+
+- **dstack server 0.22.10 -> 0.22.12.** Orphan cleanup, which the chart runs in `delete` mode,
+  now covers `vastai`, `digitalocean` and `amddevcloud`: dstack destroys machines it marked
+  there and no longer tracks. Machines it did not mark, such as other dstack servers' or your
+  own on the same account, are still never touched. On `digitalocean` and `amddevcloud` the API
+  token needs the `tag` create and read scopes; without them droplets are created untagged and
+  are not covered.
+
 ## [0.2.2] — 2026-12-16
 
 ### Security
