@@ -221,8 +221,7 @@ spec:
         - name: DSTACK_SERVICE_CLIENT_TIMEOUT
           value: {{ .Values.dstack.serviceClientTimeoutSeconds | quote }}
         # dstack destroys machines it marked and no longer tracks; unmarked
-        # machines are never touched. Backends without resource listing
-        # (vastai, digitalocean in 0.22.10) are not covered: dstackai/dstack#4546.
+        # machines, and marks this dstack's DB never issued, are never touched.
         - name: DSTACK_SERVER_ORPHAN_CLEANUP_MODE
           value: delete
         {{- if .Values.dstack.database.existingSecret.name }}
