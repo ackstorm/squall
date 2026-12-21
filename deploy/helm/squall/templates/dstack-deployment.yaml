@@ -52,9 +52,11 @@ spec:
         app.kubernetes.io/component: dstack
     spec:
       serviceAccountName: dstack-backend
-      # Still root: the data PVC is root-owned. Measured 2026-12-08: dstack
-      # 0.22.9 starts and serves /healthcheck with every capability dropped.
+      # The image's non-root `dstack` user, the only non-root uid it supports.
       securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       # dstack has no in-cluster config support (core/backends/kubernetes/utils.py
@@ -63,6 +65,22 @@ spec:
       # authenticates as `dstack-backend` against the very cluster the Pod
       # runs in.
       initContainers:
+      # A new volume, or one dstack wrote as root, is root-owned. Root with
+      # only CAP_CHOWN hands it to the dstack user.
+      - name: chown-data
+        image: "{{ .Values.dstack.image.repository }}:{{ .Values.dstack.image.tag }}"
+        imagePullPolicy: {{ .Values.dstack.image.pullPolicy }}
+        command: ["chown", "-R", "1000:1000", "/data"]
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        securityContext:
+          runAsUser: 0
+          runAsNonRoot: false
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+            add: ["CHOWN"]
       - name: build-kubeconfig
         image: "{{ .Values.dstack.image.repository }}:{{ .Values.dstack.image.tag }}"
         imagePullPolicy: {{ .Values.dstack.image.pullPolicy }}
@@ -242,9 +260,9 @@ spec:
         {{- end }}
         volumeMounts:
         - name: data
-          mountPath: /root/.dstack/server
+          mountPath: /home/dstack/.dstack/server
         - name: config
-          mountPath: /root/.dstack/server/config.yml
+          mountPath: /home/dstack/.dstack/server/config.yml
           subPath: config.yml
           readOnly: true
         - name: kubeconfig
