@@ -11,6 +11,8 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+## [0.2.5] — 2026-12-24
+
 ### Fixed
 
 - **`SquallModelCapacityWhileNotReady` no longer fires for every sleeping Model.** A slept run stays
@@ -615,7 +617,8 @@ order to run this safely are listed.
   so a Model verified before upgrading keeps it empty until its run generation
   is replaced. Empty means "do not rewrite", which is the safe direction.
 
-[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/ackstorm/squall/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/ackstorm/squall/compare/v0.2.4...v0.2.5
 [0.2.4]: https://github.com/ackstorm/squall/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/ackstorm/squall/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/ackstorm/squall/compare/v0.2.1...v0.2.2
