@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
-# scripts/security-scan.sh — the CI-runnable half of D36's publication
-# backstop: secret scanning (gitleaks, trufflehog) plus the internal-
-# hostname/private-IP and ackstorm-email sweeps, over the FULL repo history.
-#
-# This is intentionally the same category of checks scripts/pre-push-check.sh
-# runs locally (checks 1/2/7/8 there), against the same .security-allowlist —
-# but scoped to the whole repo/history rather than just the commits being
-# pushed, because CI has no "what's new since origin/main" framing and this
-# is meant to be the backstop for a hook nobody is required to install.
+# scripts/security-scan.sh — D36's publication gate: secret scanning
+# (gitleaks, trufflehog) plus the internal-hostname/private-IP and
+# ackstorm-email sweeps, over the FULL repo history.
 #
 # Usage: ./scripts/security-scan.sh   (run via `make qa-security`, which
 # already routes through scripts/dev.sh so docker/git are available).
@@ -65,8 +59,7 @@ else
 fi
 
 # --- 3/4. internal hostnames / private IPv4 / ackstorm emails ---
-# Same regexes and allowlist as pre-push-check.sh's checks 7/8 (D36); see
-# .security-allowlist for the narrow, justified exceptions.
+# See .security-allowlist for the narrow, justified exceptions (D36).
 SECURITY_ALLOWLIST="$REPO_ROOT/.security-allowlist"
 filter_allowed() {
   local check="$1" allowed
