@@ -144,6 +144,20 @@ var finishedJobStatuses = map[string]bool{
 	"aborted":    true,
 }
 
+// jobsLive reports whether any job submission is unfinished. No deployment
+// filter, unlike the others here: a previous deployment's job still being
+// torn down is still a machine being billed.
+func jobsLive(jobs []jobWire) bool {
+	for _, j := range jobs {
+		for _, s := range j.JobSubmissions {
+			if !finishedJobStatuses[s.Status] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // probesReady is §6 evidence (a), derived: a run is probe-ready when it has
 // at least one LIVE submission of the CURRENT deployment, and every such
 // submission has at least one probe with every probe's success streak at
