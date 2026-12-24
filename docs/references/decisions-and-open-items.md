@@ -19,29 +19,21 @@
   the LiteLLM fallback chain is `router_settings`, owned by Helm values, outside v0.1 scope.
 - **Spec v0.7 was deleted.** v0.17-RC supersedes it and is the only spec in the tree.
 
-## e2e must include a real dstack server — decided, not yet built
+## e2e runs against a real dstack server
 
-Every test in the repo runs against the fake, and the fake speaks a wire protocol Squall
-invented (`POST /apply`, `base_deployment_num`, …) that has never touched a real dstack
-server. If e2e also used the fake, **no layer anywhere** would catch a wire-shape mismatch
-and it would surface on first contact with a real backend.
+Unit tests and envtest run against the fake (`internal/dstack/mock`). If e2e used it too, no
+layer would catch a wire-shape mismatch before first contact with a real backend.
 
-The spec shows this is cheap: F20, F23 and F24 are marked *measured (PoC 0-CPU)*, so a real
-dstack server has already been run CPU-only, with no GPU and no marketplace spend.
+Two tiers:
 
-Two tiers, to be built in the Phase 11+12 block (`make e2e-run` / `e2e-full` are stubs today):
-
-- **Tier 1 — `e2e-local`, no credentials, CI-able.** kind + a real dstack server in a
-  container, CPU backend. Validates: the wire shape actually decodes; F17 in-place flip
-  (`deployment_num`++, same run id); F18 CAS (stale base → "Resource has been changed", force
-  never sent); F20 dead ≠ asleep (terminal → deregistered → 404, new run id on next apply);
-  F23 gateway codes (503 / 404 / 403).
-- **Tier 2 — `e2e-cloud`, credentials and money, run by a human.** Vast.ai, real GPU. PoC 2
-  wall-clocks, F21 per-backend instance release (the Vast caveat the spec flags as
-  unresolved). Never in CI.
-
-This does not change the fake's job — it stays for fast unit and envtest. Tier 1 is what
-proves the fake is not lying.
+- **Tier 1, in CI, no credentials**: `make e2e-full`. kind plus the real dstack server the Helm
+  chart installs, on dstack's Kubernetes backend, so no GPU is billed; only the engine is fake
+  (`cmd/model-mock`). It covers wake on a proxy request, the sleep flip, the run id surviving
+  that flip (F17, F20) and a forwarded chat completion. It does not cover the CAS conflict
+  (F18), a terminal run minting a new id (F20) or the gateway codes (F23): those rest on
+  the fake and on the measurements in the spec's §4 and `dstack-real-api.md`.
+- **Tier 2, credentials and money, run by a human**: Vast.ai, real GPU. PoC 2 wall-clocks and
+  F21 per-backend instance release. Never in CI.
 
 ## Demand is self-expiring — decided 2026-08-26
 
