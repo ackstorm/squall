@@ -36,8 +36,8 @@ func NewModelOperationalCollector() *ModelOperationalCollector {
 	return &ModelOperationalCollector{
 		models:      make(map[modelKey]ModelObservation),
 		phase:       prometheus.NewDesc("squall_model_phase", "Current Model phase.", []string{"namespace", "name", "phase"}, nil),
-		active:      prometheus.NewDesc("squall_model_run_active", "Whether dstack currently has a live run for the Model.", []string{"namespace", "name"}, nil),
-		replicas:    prometheus.NewDesc("squall_model_replicas", "Live replicas observed by Squall.", []string{"namespace", "name"}, nil),
+		active:      prometheus.NewDesc("squall_model_run_active", "Whether the Model's dstack run wants a replica or still has an unfinished job. 0 while asleep.", []string{"namespace", "name"}, nil),
+		replicas:    prometheus.NewDesc("squall_model_replicas", "Replicas the Model's dstack run is configured for.", []string{"namespace", "name"}, nil),
 		fleet:       prometheus.NewDesc("squall_model_fleet_state", "Current fleet admission state by backend.", []string{"namespace", "name", "backend", "fleet", "state"}, nil),
 		failure:     prometheus.NewDesc("squall_model_provisioning_failure", "Latest unresolved provisioning failure.", []string{"namespace", "name", "backend", "reason"}, nil),
 		transitions: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "squall_model_transitions_total", Help: "Model lifecycle transitions observed by this controller process."}, []string{"namespace", "name", "backend", "transition"}),

@@ -528,13 +528,19 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	// detection and, when on demand, the §6 idle-sleep flip (see
 	// IdleRequeueInterval); pinned Models included. A Waking or Recreating
 	// one (throttled included) needs it for the D163 retry and
-	// provisioningTimeout.
-	runLive := observed.Run != nil && observed.Run.Replicas > 0
-	if runLive || newPhase == squallv1alpha1.ModelPhaseWaking || newPhase == squallv1alpha1.ModelPhaseRecreating {
+	// provisioningTimeout. A slept run needs it until its last job finishes,
+	// or squall_model_run_active would keep the value it had mid-teardown.
+	if runHoldsCapacity(observed.Run) || newPhase == squallv1alpha1.ModelPhaseWaking || newPhase == squallv1alpha1.ModelPhaseRecreating {
 		return ctrl.Result{RequeueAfter: r.idleRequeueInterval()}, nil
 	}
 
 	return ctrl.Result{}, nil
+}
+
+// runHoldsCapacity reports whether the run is asked for a replica or still
+// has a job dstack has not finished with.
+func runHoldsCapacity(run *dstack.Run) bool {
+	return run != nil && (run.Replicas > 0 || run.JobsLive)
 }
 
 func (r *ModelReconciler) recordProvisioningAttempt(model *squallv1alpha1.Model, action Action) {
@@ -559,7 +565,8 @@ func (r *ModelReconciler) recordOperationalMetrics(model *squallv1alpha1.Model, 
 	}
 	replicas, active := 0, false
 	if observed.Run != nil {
-		replicas, active = observed.Run.Replicas, true
+		// A slept run stays registered with no job (F17): it holds nothing.
+		replicas, active = observed.Run.Replicas, runHoldsCapacity(observed.Run)
 	}
 	r.OperationalMetrics.Observe(metrics.ModelObservation{
 		Namespace: model.Namespace, Name: model.Name, Phase: string(model.Status.Phase), Backend: backend,

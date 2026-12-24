@@ -11,6 +11,14 @@ out explicitly, because that is the class of change worth reading twice.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`SquallModelCapacityWhileNotReady` no longer fires for every sleeping Model.** A slept run stays
+  registered in dstack, and `squall_model_run_active` counted it as active, so the critical alert
+  stayed on with no machine rented. The metric is now 1 only while the run wants a replica or dstack
+  still has an unfinished job for it. A teardown that hangs after the sleep flip still fires: the
+  controller keeps polling dstack until the last job finishes.
+
 ## [0.2.4] — 2026-12-21
 
 ### Security

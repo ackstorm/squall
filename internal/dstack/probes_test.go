@@ -151,3 +151,29 @@ func TestReplicaEndpoint_CarriesTheInstanceID(t *testing.T) {
 		t.Fatalf("replicaEndpoint = %+v, want %+v", got, want)
 	}
 }
+
+// A slept run keeps its finished submissions forever; one still terminating
+// is a machine being billed, whichever deployment it belongs to.
+func TestDecodeRun_JobsLive(t *testing.T) {
+	for _, tc := range []struct {
+		name, jobs string
+		want       bool
+	}{
+		{"no jobs", `[]`, false},
+		{"asleep", `[{"job_submissions":[{"deployment_num":1,"status":"terminated"},{"deployment_num":2,"status":"terminated"}]}]`, false},
+		{"every finished status", `[{"job_submissions":[{"status":"failed"},{"status":"done"},{"status":"aborted"}]}]`, false},
+		{"terminating after the flip", `[{"job_submissions":[{"deployment_num":2,"status":"terminating"}]}]`, true},
+		{"previous deployment terminating", `[{"job_submissions":[{"deployment_num":1,"status":"terminating"}]},{"job_submissions":[{"deployment_num":3,"status":"terminated"}]}]`, true},
+		{"running", `[{"job_submissions":[{"deployment_num":3,"status":"running"}]}]`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run, err := decodeRun([]byte(`{"status":"pending","deployment_num":3,"jobs":` + tc.jobs + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if run.JobsLive != tc.want {
+				t.Errorf("JobsLive = %v, want %v", run.JobsLive, tc.want)
+			}
+		})
+	}
+}

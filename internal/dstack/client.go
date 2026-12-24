@@ -264,6 +264,12 @@ type Run struct {
 	// backend that quoted nothing -- never "free".
 	PricePerHour float64
 
+	// JobsLive is true while dstack has not finished with every job of the
+	// run, whatever its deployment. Replicas is the count squall asked for:
+	// after a sleep flip it is 0 at once, while the machine is billed until
+	// its job finishes.
+	JobsLive bool
+
 	// ProbesReady is §6 evidence (a), DERIVED: dstack exposes only
 	// `success_streak` per probe, so readiness is
 	// `success_streak >= ready_after` across every probe of every replica's

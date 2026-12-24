@@ -53,8 +53,8 @@ deleted Model's labels until the controller restarts, when all of them reset.
 | Metric | Type | Labels | Meaning |
 |---|---|---|---|
 | `squall_model_phase` | gauge | `namespace,name,phase` | Current lifecycle phase (one series with value 1) |
-| `squall_model_run_active` | gauge | `namespace,name` | Whether dstack reports a live run |
-| `squall_model_replicas` | gauge | `namespace,name` | Current observed replica count |
+| `squall_model_run_active` | gauge | `namespace,name` | 1 while the run wants a replica or dstack still has an unfinished job for it; 0 once a sleeping Model's machine is gone |
+| `squall_model_replicas` | gauge | `namespace,name` | Replicas the run is configured for; 0 as soon as the Model is put to sleep, before its machine is gone |
 | `squall_model_fleet_state` | gauge | `namespace,name,backend,fleet,state` | Fleet admission state; `fleet` is empty when dstack cannot identify it |
 | `squall_model_provisioning_failure` | gauge | `namespace,name,backend,reason` | Latest unresolved failure; reason is `no_capacity`, `insufficient_credit`, `rate_limited`, or `other` |
 | `squall_model_transitions_total` | counter | `namespace,name,backend,transition` | `wake`, `sleep`, `recreate`, and `delete` transitions |

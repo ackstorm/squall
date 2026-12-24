@@ -378,6 +378,7 @@ func decodeRun(body []byte) (*Run, error) {
 		ServiceURL:          serviceURL(w.Service),
 		Replica:             replicaEndpoint(w.Jobs, w.DeploymentNum),
 		PricePerHour:        replicaPricePerHour(w.Jobs, w.DeploymentNum),
+		JobsLive:            jobsLive(w.Jobs),
 		ProbesReady:         probesReady(w.Jobs, w.DeploymentNum, echoedReadyAfter(w)),
 		Env:                 w.RunSpec.Configuration.Env,
 		SSHKeyPub:           w.RunSpec.SSHKeyPub,
