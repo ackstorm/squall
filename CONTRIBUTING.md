@@ -23,10 +23,11 @@ See [README.md](README.md#building) for how the wrapper works and why it is Linu
 ## Before you open a pull request
 
 ```sh
-make qa-lint       # golangci-lint
-make qa-fmt-check  # gofmt, no mutation
-make test-unit     # pure logic
-make test-envtest  # controller against a real API server, race-enabled
+make qa-lint          # golangci-lint
+make qa-fmt-check     # gofmt, no mutation
+make qa-source-check  # go.mod/go.sum drift, SPDX headers
+make test-unit        # pure logic
+make test-envtest     # controller against a real API server, race-enabled
 ```
 
 CI runs exactly these targets through `./scripts/dev.sh`, and nothing else. That is

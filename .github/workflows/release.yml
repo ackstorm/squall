@@ -56,6 +56,9 @@ jobs:
       - name: Check gofmt cleanliness
         run: ./scripts/dev.sh make qa-fmt-check
 
+      - name: Check go.mod drift and SPDX headers
+        run: ./scripts/dev.sh make qa-source-check
+
       - name: Check Helm chart / CRD drift
         run: ./scripts/dev.sh make helm-sync-check
 

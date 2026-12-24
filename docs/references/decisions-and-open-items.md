@@ -9,7 +9,7 @@
   server prints its admin token to stdout on every start (F25). **File the dstack upstream
   issues before or with publication**, so the public record shows the finding and the fix
   attempt together.
-- **v0.1 release scope: drift gates + pre-push gate only.** No goreleaser, no SBOM, no
+- **v0.1 release scope: drift gates only.** No goreleaser, no SBOM, no
   cosign — nothing is published yet and each is additive. The **drift gate is not deferred**:
   the sibling project shipped stale CRDs to users twice because nothing enforced that a
   changed CRD field regenerated the published chart. Squall inherits that failure mode the

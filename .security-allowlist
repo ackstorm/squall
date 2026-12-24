@@ -1,8 +1,7 @@
-# Allowlist for scripts/pre-push-check.sh's hard-fail checks #7 (internal
-# hostname / private IPv4) and #8 (ackstorm email). D36 made both checks
-# hard failures; this file is the narrow, explicit escape hatch for the
-# handful of matches that are legitimate today, so a real leak still fails
-# the push.
+# Allowlist for the internal hostname, private IPv4 and ackstorm email checks
+# in scripts/security-scan.sh (`make qa-security`, D36). This file is the
+# narrow, explicit escape hatch for the handful of matches that are
+# legitimate today, so a real leak still fails CI.
 #
 # Format: one "<check>:<path>" pair per line, path relative to repo root,
 # matched against the WHOLE path of the file the hit was found in (exact

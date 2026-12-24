@@ -50,6 +50,9 @@ jobs:
       - name: Check gofmt cleanliness
         run: ./scripts/dev.sh make qa-fmt-check
 
+      - name: Check go.mod drift and SPDX headers
+        run: ./scripts/dev.sh make qa-source-check
+
       - name: Check Helm chart / CRD drift
         run: ./scripts/dev.sh make helm-sync-check
 
@@ -119,9 +122,7 @@ jobs:
         uses: ./.github/actions/setup-devtools
 
       # D36: gitleaks + trufflehog + the internal-hostname/ackstorm-email
-      # sweep, over the full checkout — see scripts/security-scan.sh. This is
-      # the CI backstop for scripts/pre-push-check.sh's checks 1/2/7/8, which
-      # nobody is required to install locally.
+      # sweep, over the full checkout — see scripts/security-scan.sh.
       - name: Run security gate
         run: ./scripts/dev.sh make qa-security
 
