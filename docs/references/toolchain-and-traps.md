@@ -25,7 +25,7 @@ repopulates `.gocache/` (module cache, build cache, envtest assets). Slow once, 
 Confirm the baseline before writing anything:
 
 ```bash
-./scripts/dev.sh go version          # go1.27.3 linux/amd64
+./scripts/dev.sh go version          # go1.27.5 linux/amd64
 ./scripts/dev.sh make test-unit      # green
 ./scripts/dev.sh make test-envtest   # green
 ./scripts/dev.sh make qa-lint        # green

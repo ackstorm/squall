@@ -21,13 +21,13 @@ picking one. Every `F<n>` / `§<n>` / `AC<n>` / `PoC <n>` reference points into 
 Its §4 fact table is source-verified against dstack's own code, and several rows are marked
 *measured (PoC 0-CPU)*. Treat those as measurements, not opinions.
 
-Plan: `docs/plans/2026-08-26-squall-v01-harness-and-scaffolding.md`.
+Open work, ordered by risk: `docs/TODO.md`. Files in `docs/plans/` are finished plans, not
+instructions.
 
 ## How to run anything — read before your first command
 
 **The host does not have the right Go.** The project targets **Go 1.27.5**; the toolchain
-lives in a container. Every `go`, `kubebuilder`, `controller-gen`, `golangci-lint` and `make`
-invocation goes through the wrapper:
+lives in a container, reached through the wrapper:
 
 ```bash
 ./scripts/dev.sh go version          # -> go1.27.5 linux/amd64
@@ -38,11 +38,21 @@ invocation goes through the wrapper:
 make help                            # host-side; self-documenting
 ```
 
-Never call bare `go`/`make` for build or test. Never set `DOCKER_BUILDKIT=0` — it is a hard
-parse error, not a degraded build. Details and the rest of the toolchain's load-bearing
-properties: `docs/references/toolchain-and-traps.md`.
+Never call bare `go`, `kubebuilder`, `controller-gen` or `golangci-lint` on the host. `make`
+targets that need the toolchain re-enter the container themselves, so `make test-unit` on the
+host is fine.
+Never set `DOCKER_BUILDKIT=0`: it is a hard parse error, not a degraded build.
 
-## Two invariants that decide dozens of implementation coin-flips
+Run `go mod tidy` last, after builds and lint: the image sets `GOFLAGS=-mod=mod`, so any build
+can add lines to `go.sum`.
+
+e2e runs on kind: `make e2e-full` (cluster up, then the suite; the cluster stays up),
+`make e2e-run` to re-run, `make cluster-down` to tear down.
+
+## Invariants that decide dozens of implementation coin-flips
+
+> **An orphaned GPU must never happen**: a machine that keeps billing with nothing able to stop
+> it. When a design choice trades orphan risk against anything else, orphan risk wins.
 
 > **Wake may tolerate uncertainty; sleep must not.** Paying for a GPU a little longer is
 > always preferable to terminating an active generation.
@@ -76,84 +86,51 @@ claiming a behaviour is covered, **mutate the implementation to break it and wat
 red.** A mutation that leaves the suite green is a finding, not a formality. See
 `docs/references/testing-discipline.md`.
 
-**The same failure mode applies to probing a live API — and it has bitten twice.** Vast.ai's
-`/api/v0/` is deprecated and answers `410` with a JSON *error body*. A check written as
-`json.load(x).get("instances", [])` reads that body, finds no key, and reports **zero
-instances** — a green "nothing is running, nothing is billing" that is computed over an error.
-Measured 2026-09-05: every `v0` instance check that day was vacuous.
+**The same applies to probing a live API**, where an error body read as data reports a false
+"nothing is running, nothing is billing" (`docs/references/testing-discipline.md`):
 
-Rules for any live-API probe, money-related or not:
-
-- **Vast.ai: use `/api/v1/`.** `v0` is gone.
+- **Vast.ai: use `/api/v1/`.** `/api/v0/` answers `410`.
 - **Assert the success shape before reading it.** `if not d.get("success") or "instances" not
-  in d: raise` — never `.get(key, default)` on a response you have not proven is a success.
+  in d: raise`, never `.get(key, default)` on a response you have not proven is a success.
 - **Check the HTTP status.** `curl -w '%{http_code}'`, and in Python let a non-2xx raise.
-- A probe that cannot fail loudly is not evidence. Treat "0" from an unchecked call exactly
-  like a test that passes for the wrong reason.
+- **Treat "0" from an unchecked call as no evidence.**
 
-## Rules for concurrent agents on one branch — learned the hard way
+## Batch the testing
 
-Two agents once ran concurrently and one destroyed work. These go in **every** implementer
-prompt:
+- **Never test after every task.** Group the tasks that share a seam, then run one scoped
+  package test over them. Full gates (`test-unit`, `test-envtest`, `qa-lint`) run once, at the
+  end, and must be green before the work closes.
+- **One mutation sweep at the end**, walking the test table, not one after each behaviour.
+- **Choose review depth by risk**: full depth on novel, money- or safety-critical code, far less
+  on what the spec already settled.
 
-- **Never `git add -A`.** The tree contains other agents' in-flight files.
-- **Never `git reset`, `git commit --amend`, or rebase past a commit you did not create.**
-- **Never `git checkout -- <file>` / `git restore` while the tree is dirty.** Copy to a temp
-  path and edit forward instead.
-- **Only add commits.** Give each agent a named, disjoint file tree and tell it to stay in it.
+## Working in a shared tree
 
-## How this project is executed
+- Subagents get read-only git and a named, disjoint file tree each; the main session commits.
+- Never `git add -A`: stage explicit paths.
+- Never `git checkout -- <file>` or `git restore` in a dirty tree. Copy to a temp path and edit
+  forward.
 
-| Role | Who |
+## Releasing
+
+`VERSION` in the `Makefile`, `version` and `appVersion` in `deploy/helm/squall/Chart.yaml`, and
+a `## [x.y.z]` section in `CHANGELOG.md` must agree; `make release-check` verifies it. Pushing a
+`v*` tag publishes the images, the chart and the GitHub Release.
+
+## MANDATORY reading
+
+| Working on... | MUST read first |
 |---|---|
-| Planning, spec review, judging findings | The main session (Opus) |
-| Implementation | A **Sonnet** subagent, one per **block of phases** |
-| Review | A **Sonnet** subagent, once per **block** |
+| `internal/dstack`, or any dstack call | `docs/references/dstack-real-api.md`: the real REST API, probe model, Kubernetes backend and ManualScaler, read from upstream source |
+| `internal/dstack` or `internal/controller/squall` | The `AGENTS.md` in that directory |
+| Build, CI, the devtools image, the kind cluster | `docs/references/toolchain-and-traps.md` |
+| Tests, or claiming coverage | `docs/references/testing-discipline.md` |
+| A design change | `docs/references/decisions-and-open-items.md`: decisions taken (do not reopen) and items that need a human |
+| `config/samples/` or GPU sizing | `docs/references/rtx6kpro-notes.md`: measured serving numbers |
+| Deployment, the direct SSH path, runtime behaviour | `docs/operating.md` |
+| Metrics or alerts | `docs/metrics.md` |
 
-**Block loop: implement → review → fix → gates green → close.**
-
-- **Review per block, not per task and not per phase.** Re-reviewing settled ground costs
-  pace and buys nothing.
-- **NEVER test after every task. Accumulate, then verify.** This is the owner's most-repeated
-  instruction: *"no hagamos testing cada línea que escribimos, porque si no no acabamos ni la
-  semana que viene."* A test cycle costs a fixed overhead whether the change is 2 lines or
-  200. Group **several tasks** that share a seam, then run **one** scoped package test over
-  the accumulated work. Full gates (`test-unit`, `test-envtest`, `qa-lint`) run **once**, at
-  the block boundary — not per task, not per file.
-- **Batch the mutation sweep too.** Mutation testing is how this project's real gaps were
-  found and it stays — but run it as **one sweep at the end of the block**, walking the test
-  table, not as a ritual after each behaviour. Write the tests as you go; prove them
-  non-vacuous in a single pass.
-- **Don't re-run a gate whose inputs provably didn't change.** `git diff` the range first.
-  Re-running a suite over a byte-identical tree is pure waste, and heavy gates on a shared dev
-  box are felt immediately.
-- A block never **closes** with a red test. That is the bar — not "green after every edit".
-- **Pipeline.** Start the next block's implementer while the previous block's review runs —
-  reviews are read-only, so they do not conflict.
-- **Choose block boundaries by RISK, not phase count.** Full depth on novel, high-risk,
-  money-or-safety-critical ground; far less on what the spec already settled.
-
-## Reference index
-
-- `docs/references/dstack-real-api.md` — dstack's **actual** REST API, probe model, Kubernetes
-  backend and ManualScaler, read from upstream source at commit `a70d98b`. Read this before
-  touching `internal/dstack`: the client currently speaks a protocol Squall invented and none
-  of it matches.
-- `docs/references/toolchain-and-traps.md` — the containerized toolchain's load-bearing
-  properties, and every trap that already cost real time.
-- `docs/references/testing-discipline.md` — the vacuous-test failure mode, with the concrete
-  mutations that exposed it.
-- `docs/references/decisions-and-open-items.md` — decisions taken (do not reopen) and the
-  items that need a human.
-- `docs/references/deviations-and-findings.md` — **the running ledger.** Every deviation,
-  invention and known hazard found during implementation. Do NOT stop to adjudicate these one
-  at a time; append and keep moving. They are reviewed in one architecture pass at the end of
-  v0.1. Every implementer and reviewer appends; never renumber, never delete an entry.
-- `docs/reviews/2026-08-31-v01-branch-code-review.md` — the full v0.1 branch review, 10
-  finder angles over 215 files. All 26 findings with file:line, severity, risk and a
-  fix-size estimate, plus the raw JSON. These are the ledger's **D103-D128**: read the
-  ledger for the adjudication, this file for the evidence behind it.
-- `docs/references/rtx6kpro-notes.md` — measured serving numbers for our GPU class
-  (Qwen3.8-27B perf headroom, GLM-5.3-Flash 4-card recipe), extracted from the rtx6kpro
-  community wiki. Read before touching `config/samples/`.
-- In-path memories: `internal/dstack/AGENTS.md`, `internal/controller/squall/AGENTS.md`.
+**The ledger**, `docs/references/deviations-and-findings.md`, holds every deviation, invention and
+known hazard as `D<n>`. It is 291 KB: grep for the id, never read it whole. Append new findings
+with the next free id and keep moving; never renumber or delete an entry. The evidence behind
+D103-D128 is in `docs/reviews/2026-08-31-v01-branch-code-review.md`.

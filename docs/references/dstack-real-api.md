@@ -4,16 +4,18 @@ Verified against `github.com/dstackai/dstack` at commit `a70d98b` (2026-08-27), 
 source directly — not docs, not DeepWiki. Everything below cites a file and a symbol so the
 next reader can re-check it in one command.
 
-**Why this file exists.** Ledger D1 says "the wire shape is unvalidated". That undersells it:
-`internal/dstack` speaks a protocol Squall invented, and **none of it matches**. This file is
-the ground truth to build against.
+**Why this file exists.** It is the ground truth for the wire shape `internal/dstack` speaks. The
+"Invented shape" column below is the protocol Squall guessed before reading the source; it
+matched nothing and is gone from the client (ledger D1). Trust this file for what dstack does;
+where it says what Squall's own code does "today" (§8 onwards included), it describes the code
+before that rewrite, so read the code instead.
 
 ## 1. The endpoints
 
 All run operations are `POST`, all under a per-project prefix
 (`server/routers/runs.py`):
 
-| Squall today | Real dstack |
+| Invented shape | Real dstack |
 |---|---|
 | `POST /apply` | `POST /api/project/{project_name}/runs/apply` |
 | `GET /runs/{name}` | `POST /api/project/{project_name}/runs/get` |

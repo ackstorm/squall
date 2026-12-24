@@ -2,7 +2,7 @@
 
 ## Decisions — do not reopen
 
-- **Repo will be GitHub, public OSS**, Apache-2.0, same posture as `../alitellm-operator`.
+- **The repo is on GitHub, public OSS**, MIT, same posture as `../alitellm-operator`.
 - **`docs/specs/` is published with the repo.** Scanned clean: no private IPs, emails, AWS
   account IDs, ARNs, internal hostnames or credentials. Two consequences: the threat model
   becomes public (deliberate), and so do the dstack findings — including that the dstack
@@ -315,8 +315,6 @@ ship the reasoning to end users until it is set.
 
 ## Open items for a human
 
-- **Create the GitHub repo and push.** No git remote exists; nothing has ever been pushed.
-  Outward-facing and irreversible — confirm the name (`ackstorm/squall`?) before doing it.
 - **File the two dstack upstream issues** (host-key verification; admin token on stdout)
   before publication.
 - **Run Tier 2 e2e / PoC 0 and PoC 2** — needs vast.ai credentials and a dstack server. The
@@ -326,10 +324,6 @@ ship the reasoning to end users until it is set.
   warm window). Either the rule's threshold or the example is off by intent. It is a warning,
   not a rejection, so nothing is blocked — but the spec's canonical example probably should
   not be a declared misconfiguration.
-- **`DemandAnnotation` is an invented key.** The controller uses
-  `squall.ackstorm.ai/demand-since`; neither spec nor plan names one, and the real writer is
-  squall-proxy in Phase 9. If the proxy lands a different key, demand is never seen — and
-  every current test still passes. Settle it when Phase 9 is built.
 
 ## Decision: the serving data path stays on dstack's service proxy for 0.1.0; the gateway is 0.2.0
 

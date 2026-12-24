@@ -69,10 +69,19 @@ Two test-*quality* defects, self-reported by the implementer:
   status subresource, tripping a `default: t.Fatalf` branch rather than the intended
   "swallowed error → false success" assertion.
 
-## What still has no test, and matters most
+## The sleep path's hardest case
 
-The sleep path's hardest case, which **nothing in the AC/PoC set covers**: replica B is
-unreachable while replica A reports idle → **no flip**. Not "assume idle", not "use the last
-known value". The controller must enumerate the proxy Service's EndpointSlices and require a
-*complete, fresh answer from every replica* before sleeping. Any replica unreachable, stale
-or ambiguous → stay awake. An implementer will optimise that away by accident.
+Replica B is unreachable while replica A reports idle → **no flip**. Not "assume idle", not "use
+the last known value". The controller enumerates the proxy Service's EndpointSlices and requires
+a *complete, fresh answer from every replica* before sleeping. Any replica unreachable, stale or
+ambiguous → stay awake. `activity_test.go` ("one replica unreachable -> incomplete, not vacuously
+idle") and `TestAggregate_UnreachableReplicaIsStillIncomplete` cover it; an implementer will
+optimise it away by accident, so keep both.
+
+## Live-API probes that cannot fail
+
+Vast.ai's `/api/v0/` is deprecated and answers `410` with a JSON *error body*. A check written as
+`json.load(x).get("instances", [])` reads that body, finds no key and reports **zero instances**:
+a green "nothing is running, nothing is billing" computed over an error. Measured 2026-09-05:
+every `v0` instance check that day was vacuous (ledger D168). It has bitten twice. The rules that
+prevent it are in the root `AGENTS.md`.

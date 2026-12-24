@@ -40,12 +40,10 @@ a costly recreate.
   zero. A stale base either spuriously conflicts or defeats the CAS entirely.
 - **The CAS loser must fail loudly and requeue.** Never swallow `ErrResourceChanged`, never
   retry with force (impossible anyway — `dstack.ApplyRequest` has no `Force` field).
-- **`DemandAnnotation` (`squall.ackstorm.ai/demand-since`) is invented, and lives in
-  `api/squall/v1alpha1`, not here.** Neither spec nor plan names a key. It was moved out of
-  this package so `squall-proxy` (Phase 9, zero controller-runtime deps) can cheaply import
-  the same constant it must WRITE rather than redeclare a literal — a divergent key means
-  demand is never seen, and every test in this package would still pass since they all use
-  the constant directly. Settle whether the key itself is right when Phase 9 is built.
+- **`DemandAnnotation` (`squall.ackstorm.ai/demand-since`) lives in `api/squall/v1alpha1`, not
+  here.** `squall-proxy` writes it and this controller reads it, so both import the one constant.
+  Never redeclare the literal: a divergent key means demand is never seen, and the tests here
+  would still pass because they use the constant.
 - **Use `internal/clock`, never the mock package**, for any time source.
 - **Level-triggered idempotence.** Every path must be safe to replay: re-reconciling an
   already-Ready model must not re-Apply, and watch replays must not double-wake.
