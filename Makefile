@@ -163,6 +163,15 @@ _qa-fmt-check:
 	if [ -n "$$out" ]; then echo "Not gofmt-clean:"; echo "$$out"; exit 1; fi; \
 	echo "OK gofmt-clean"
 
+.PHONY: qa-source-check
+qa-source-check: ## Fail on go.mod/go.sum drift or a Go file without the SPDX header (no mutation).
+	$(call container_target,_qa-source-check)
+_qa-source-check:
+	@go mod tidy -diff || { echo "go.mod/go.sum not tidy: run ./scripts/dev.sh go mod tidy"; exit 1; }
+	@out=$$(git ls-files '*.go' | xargs grep -L '^// SPDX-License-Identifier: MIT$$' || true); \
+	if [ -n "$$out" ]; then echo "Missing SPDX header:"; echo "$$out"; exit 1; fi; \
+	echo "OK go.mod/go.sum tidy, SPDX headers present"
+
 ##@ QA
 
 .PHONY: qa-lint
